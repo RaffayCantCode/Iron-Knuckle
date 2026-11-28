@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 87f318dc77857a94cbc49eee976cd2e1, type: 3}
+  m_Name: PlayerStats
+  m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.PlayerStatsSO
+  moveSpeed: 6
+  turnSpeed: 720
+  joystickDeadzone: 0.1
+  maxHealth: 100
+  hurtInvulnerability: 0.15
+  punchRange: 1.85
+  hookExtraReach: 0.5
+  stanceSwitchCooldown: 5
+  jab:
+    displayName: JAB
+    damage: 10
+    attackRate: 2.5
+    knockbackSpeed: 2.5
+    knockbackDuration: 0.12
+    hitAngle: 0
+    maxTargets: 1
+    interruptsWindUp: 1
+    breaksArmor: 0
+    causesWallSlam: 0
+    hitStop: 0.02
+    cameraShake: 0.05
+    color: {r: 0.2, g: 0.9, b: 1, a: 1}
+  hook:
+    displayName: HOOK
+    damage: 14
+    attackRate: 1.4
+    knockbackSpeed: 4
+    knockbackDuration: 0.18
+    hitAngle: 120
+    maxTargets: 5
+    interruptsWindUp: 0
+    breaksArmor: 0
+    causesWallSlam: 0
+    hitStop: 0.04
+    cameraShake: 0.12
+    color: {r: 1, g: 0.55, b: 0.1, a: 1}
+  uppercut:
+    displayName: UPPERCUT
+    damage: 22
+    attackRate: 0.9
+    knockbackSpeed: 11
+    knockbackDuration: 0.45
+    hitAngle: 0
+    maxTargets: 1
+    interruptsWindUp: 0
+    breaksArmor: 1
+    causesWallSlam: 1
+    hitStop: 0.08
+    cameraShake: 0.3
+    color: {r: 1, g: 0.85, b: 0.15, a: 1}
+  wallSlamBonusDamage: 15
+  wallSlamMinSpeed: 4

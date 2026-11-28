@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e606c55e54856e2478a74fb6fca70b66, type: 3}
+  m_Name: Boss_Knuckles
+  m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.BossDataSO
+  displayName: Mini-Boss 'Knuckles'
+  maxHealth: 220
+  startsArmored: 0
+  armoredDamageMultiplier: 0.15
+  knockbackMultiplier: 0.35
+  wakeRadius: 9
+  alertRadius: 7
+  moveSpeed: 3.1
+  turnSpeed: 540
+  repathInterval: 0.2
+  attackRange: 2.1
+  hitRadius: 2.6
+  windUpTime: 0.5
+  attackDamage: 20
+  attackCooldown: 1.2
+  recoverTime: 0.45
+  staggerTime: 0.8
+  guardBreakStaggerTime: 1.1
+  cashDropCount: 6
+  cashValue: 25
+  bodyColor: {r: 0.75, g: 0.18, b: 0.18, a: 1}
+  rushComboHits: 3
+  rushWindUpTime: 0.45
+  rushDamage: 14
+  comboGap: 0.3
+  combosBeforeGuard: 2
+  guardSlamWindUpTime: 0.95
+  guardSlamDamage: 26
+  guardSlamRadius: 3.4
+  guardMoveSpeedMultiplier: 0.6
+  guardPhaseDuration: 9
+  vulnerableTime: 1.8
+  summonAtHealthPercent: 0.5

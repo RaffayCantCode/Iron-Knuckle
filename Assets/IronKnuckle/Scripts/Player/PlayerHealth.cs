@@ -1,0 +1,120 @@
+﻿#pragma warning disable CS0649
+using UnityEngine;
+
+namespace IronKnuckle
+{
+    /// <summary>
+    /// Tracks player HP, guard shield (from Cornerman's Sponge), damage flashes,
+    /// floating HP bar, and triggers Fail state when HP reaches 0 (Card 8).
+    /// </summary>
+    public class PlayerHealth : MonoBehaviour
+    {
+        [SerializeField] private PlayerStatsSO stats;
+        [SerializeField] private Renderer bodyRenderer;
+        [SerializeField] private GameObject shieldVisual;
+
+        [Header("Hit Flash Feedback")]
+        [SerializeField] private Color hurtFlashColor = new Color(1f, 0.2f, 0.2f);
+        [SerializeField] private float hurtFlashDuration = 0.12f;
+
+        public float MaxHealth { get; private set; }
+        public float CurrentHealth { get; private set; }
+        public float HealthNormalized => MaxHealth > 0f ? Mathf.Clamp01(CurrentHealth / MaxHealth) : 0f;
+        public bool HasShield { get; private set; }
+        public bool IsDead { get; private set; }
+
+        private Color defaultBodyColor;
+        private float invulnTimer;
+        private float flashTimer;
+
+        private void Awake()
+        {
+            MaxHealth = stats != null ? stats.maxHealth : 100f;
+            CurrentHealth = MaxHealth;
+            if (bodyRenderer != null && bodyRenderer.material != null)
+            {
+                defaultBodyColor = bodyRenderer.material.color;
+            }
+            if (shieldVisual != null) shieldVisual.SetActive(false);
+        }
+
+        private void Update()
+        {
+            if (invulnTimer > 0f) invulnTimer -= Time.deltaTime;
+            if (flashTimer > 0f)
+            {
+                flashTimer -= Time.deltaTime;
+                if (flashTimer <= 0f && bodyRenderer != null)
+                {
+                    bodyRenderer.material.color = defaultBodyColor;
+                }
+            }
+        }
+
+        public void TakeDamage(float amount)
+        {
+            if (IsDead || !GameManager.IsPlaying) return;
+            if (invulnTimer > 0f) return;
+
+            invulnTimer = stats != null ? stats.hurtInvulnerability : 0.15f;
+
+            if (HasShield)
+            {
+                HasShield = false;
+                if (shieldVisual != null) shieldVisual.SetActive(false);
+                FloatingText.Spawn(transform.position + Vector3.up * 2.1f, "SHIELD BLOCKED!", new Color(0.3f, 0.9f, 1f), 1.1f);
+                SfxPlayer.Play(SfxType.GuardBreak);
+                CameraFollow.Shake(0.12f, 0.15f);
+                return;
+            }
+
+            CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
+            FloatingText.Spawn(transform.position + Vector3.up * 2.0f, "-" + Mathf.RoundToInt(amount), new Color(1f, 0.25f, 0.25f), 1.15f);
+            FxSpawner.Burst(transform.position + Vector3.up * 1.0f, hurtFlashColor, 14);
+            SfxPlayer.Play(SfxType.PlayerHit);
+            CameraFollow.Shake(0.22f, 0.22f);
+
+            if (bodyRenderer != null)
+            {
+                bodyRenderer.material.color = hurtFlashColor;
+                flashTimer = hurtFlashDuration;
+            }
+
+            if (GameManager.Instance != null && GameManager.Instance.Hud != null)
+            {
+                GameManager.Instance.Hud.FlashHurt();
+            }
+
+            if (CurrentHealth <= 0f)
+            {
+                IsDead = true;
+                FloatingText.Spawn(transform.position + Vector3.up * 2.2f, "KNOCKED OUT!", Color.red, 1.4f);
+                if (GameManager.Instance != null) GameManager.Instance.PlayerDied();
+            }
+        }
+
+        public void HealPercent(float percent, bool grantOneHitShield)
+        {
+            if (IsDead) return;
+            float healAmount = Mathf.Round(MaxHealth * percent);
+            CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth + healAmount);
+
+            if (grantOneHitShield)
+            {
+                HasShield = true;
+                if (shieldVisual != null) shieldVisual.SetActive(true);
+            }
+
+            string msg = grantOneHitShield ? $"+{Mathf.RoundToInt(healAmount)} HP & SHIELD!" : $"+{Mathf.RoundToInt(healAmount)} HP";
+            FloatingText.Spawn(transform.position + Vector3.up * 2.1f, msg, new Color(0.25f, 1f, 0.45f), 1.15f);
+            FxSpawner.Burst(transform.position + Vector3.up * 1f, new Color(0.25f, 1f, 0.45f), 22);
+        }
+
+        public void AddMaxHealth(float bonus)
+        {
+            MaxHealth += bonus;
+            CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth + bonus);
+            FloatingText.Spawn(transform.position + Vector3.up * 2.1f, $"+{Mathf.RoundToInt(bonus)} MAX HP!", new Color(0.3f, 1f, 0.5f), 1.2f);
+        }
+    }
+}
