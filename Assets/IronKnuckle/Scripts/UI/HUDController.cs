@@ -1,36 +1,46 @@
 ﻿#pragma warning disable CS0649
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace IronKnuckle
 {
     /// <summary>
-    /// Manages the top HUD (Player HP bar, Cash counter, Kill-Milestone Upgrade bar,
-    /// Boss HP bar), the bottom-right Stance-Lock buttons with 5-second cooldown overlay,
-    /// and center banners/tutorial hints. Ensures all runtime procedural sprites are applied
-    /// even if the scene was saved in the Editor.
+    /// Mobile Portrait (1080x1920) Gameplay HUD using TextMeshProUGUI:
+    /// Player HP bar, Cash counter, Pause button, Kill-Milestone Perk bar, Boss HP bar,
+    /// Circular Virtual Joystick, and 3 Stance-Lock buttons with 5-second cooldown.
     /// </summary>
     public class HUDController : MonoBehaviour
     {
+        [Header("Gameplay HUD Root")]
+        [SerializeField] private GameObject hudRoot;
+
         [Header("Player & Combat References")]
         [SerializeField] private PlayerHealth playerHealth;
         [SerializeField] private PlayerCombat playerCombat;
         [SerializeField] private PlayerInputReader inputReader;
 
-        [Header("Top HUD - Player HP & Cash")]
+        [Header("Top HUD - Player HP, Cash & Pause")]
         [SerializeField] private Image hpFillImage;
-        [SerializeField] private Text hpText;
-        [SerializeField] private Text cashText;
+        [SerializeField] private UILabel hpText;
+        [SerializeField] private UILabel cashText;
         [SerializeField] private RectTransform cashRoot;
+        [SerializeField] private UILabel chapterHeaderText;
+        [SerializeField] private Button pauseButton;
 
         [Header("Top HUD - Upgrade Milestone Bar (Card 7)")]
         [SerializeField] private Image upgradeFillImage;
-        [SerializeField] private Text upgradeProgressText;
+        [SerializeField] private UILabel upgradeProgressText;
+
+        [Header("Combo Hype Counter")]
+        [SerializeField] private GameObject comboRoot;
+        [SerializeField] private UILabel comboText;
+        [SerializeField] private Image comboTimerBar;
 
         [Header("Boss HP Bar")]
         [SerializeField] private GameObject bossBarRoot;
         [SerializeField] private Image bossFillImage;
-        [SerializeField] private Text bossNameText;
+        [SerializeField] private UILabel bossNameText;
 
         [Header("Stance-Lock Buttons (Card 3)")]
         [SerializeField] private Button jabButton;
@@ -40,12 +50,12 @@ namespace IronKnuckle
         [SerializeField] private Image hookBackground;
         [SerializeField] private Image uppercutBackground;
         [SerializeField] private Image[] cooldownOverlayImages;
-        [SerializeField] private Text cooldownTimerText;
-        [SerializeField] private Text activeStanceLabel;
+        [SerializeField] private UILabel cooldownTimerText;
+        [SerializeField] private UILabel activeStanceLabel;
 
         [Header("Banners & Hurt Flash")]
-        [SerializeField] private Text bannerText;
-        [SerializeField] private Text hintText;
+        [SerializeField] private UILabel bannerText;
+        [SerializeField] private UILabel hintText;
         [SerializeField] private GameObject hintPanel;
         [SerializeField] private Image hurtFlashOverlay;
 
@@ -57,7 +67,29 @@ namespace IronKnuckle
         private void Awake()
         {
             ApplyRuntimeSprites();
+            BindButtonListeners();
 
+            if (bossBarRoot != null) bossBarRoot.SetActive(false);
+            if (bannerText != null) bannerText.gameObject.SetActive(false);
+            if (hintPanel != null && Application.isPlaying && hintTimer <= 0f) hintPanel.SetActive(false);
+        }
+
+        public void BindPlayer(PlayerHealth ph, PlayerCombat pc, PlayerInputReader ir)
+        {
+            playerHealth = ph;
+            playerCombat = pc;
+            inputReader = ir;
+            ApplyRuntimeSprites();
+            BindButtonListeners();
+        }
+
+        public void SetGameplayHudVisible(bool visible)
+        {
+            if (hudRoot != null) hudRoot.SetActive(visible);
+        }
+
+        private void BindButtonListeners()
+        {
             if (jabButton != null)
             {
                 jabButton.onClick.RemoveAllListeners();
@@ -73,18 +105,22 @@ namespace IronKnuckle
                 uppercutButton.onClick.RemoveAllListeners();
                 uppercutButton.onClick.AddListener(() => OnStanceButtonClicked(BoxingStance.Uppercut));
             }
-
-            if (bossBarRoot != null) bossBarRoot.SetActive(false);
-            if (bannerText != null) bannerText.gameObject.SetActive(false);
-            if (hintPanel != null && Application.isPlaying && hintTimer <= 0f) hintPanel.SetActive(false);
+            if (pauseButton != null)
+            {
+                pauseButton.onClick.RemoveAllListeners();
+                pauseButton.onClick.AddListener(() =>
+                {
+                    if (GameManager.Instance != null) GameManager.Instance.PauseGame();
+                });
+            }
         }
 
         private void ApplyRuntimeSprites()
         {
-            // Ensure filled bars always have a valid runtime Sprite so fillAmount works reliably
-            EnsureFilledSprite(hpFillImage, Image.FillMethod.Horizontal);
-            EnsureFilledSprite(upgradeFillImage, Image.FillMethod.Horizontal);
-            EnsureFilledSprite(bossFillImage, Image.FillMethod.Horizontal);
+            EnsureFilledSprite(hpFillImage);
+            EnsureFilledSprite(upgradeFillImage);
+            EnsureFilledSprite(bossFillImage);
+            EnsureFilledSprite(comboTimerBar);
 
             EnsureRoundedButtonSprite(jabBackground);
             EnsureRoundedButtonSprite(hookBackground);
@@ -105,12 +141,12 @@ namespace IronKnuckle
             }
         }
 
-        private static void EnsureFilledSprite(Image img, Image.FillMethod method)
+        private static void EnsureFilledSprite(Image img)
         {
             if (img == null) return;
             img.sprite = ProceduralUISprites.WhiteSprite;
             img.type = Image.Type.Filled;
-            img.fillMethod = method;
+            img.fillMethod = Image.FillMethod.Horizontal;
             img.fillOrigin = (int)Image.OriginHorizontal.Left;
         }
 
@@ -129,8 +165,10 @@ namespace IronKnuckle
 
         private void Update()
         {
+            if (hudRoot != null && !hudRoot.activeSelf) return;
             UpdateHealthAndCash();
             UpdateUpgradeProgress();
+            UpdateComboHud();
             UpdateBossBar();
             UpdateStanceButtons();
             UpdateBannersAndFlash();
@@ -144,13 +182,18 @@ namespace IronKnuckle
                 if (hpText != null)
                 {
                     string shieldTag = playerHealth.HasShield ? " [SHIELD]" : "";
-                    hpText.text = $"HP: {Mathf.CeilToInt(playerHealth.CurrentHealth)} / {Mathf.CeilToInt(playerHealth.MaxHealth)}{shieldTag}";
+                    hpText.text = $"HP {Mathf.CeilToInt(playerHealth.CurrentHealth)}/{Mathf.CeilToInt(playerHealth.MaxHealth)}{shieldTag}";
                 }
             }
 
-            if (GameManager.Instance != null && cashText != null)
+            if (GameManager.Instance != null)
             {
-                cashText.text = "$" + GameManager.Instance.Cash;
+                if (cashText != null) cashText.text = "$" + GameManager.Instance.Cash;
+                if (chapterHeaderText != null && GameManager.Instance.CurrentLevelDef != null)
+                {
+                    LevelDefinitionSO def = GameManager.Instance.CurrentLevelDef;
+                    chapterHeaderText.text = $"CH {def.levelNumber}: {def.chapterName.ToUpper()}";
+                }
             }
 
             if (cashRoot != null)
@@ -165,13 +208,24 @@ namespace IronKnuckle
             if (GameManager.Instance == null) return;
             int current = GameManager.Instance.KillsSinceUpgrade;
             int target = Mathf.Max(1, GameManager.Instance.KillsPerUpgrade);
-            if (upgradeFillImage != null)
+            if (upgradeFillImage != null) upgradeFillImage.fillAmount = (float)current / target;
+            if (upgradeProgressText != null) upgradeProgressText.text = $"IN-RUN PERK: {current} / {target} KILLS";
+        }
+
+        private void UpdateComboHud()
+        {
+            if (comboRoot == null || GameManager.Instance == null) return;
+            int combo = GameManager.Instance.ComboCount;
+            bool show = combo >= 2;
+            if (comboRoot.activeSelf != show) comboRoot.SetActive(show);
+            if (!show) return;
+
+            if (comboTimerBar != null) comboTimerBar.fillAmount = GameManager.Instance.ComboNormalized;
+            if (comboText != null)
             {
-                upgradeFillImage.fillAmount = (float)current / target;
-            }
-            if (upgradeProgressText != null)
-            {
-                upgradeProgressText.text = $"NEXT PERK: {current} / {target} KILLS";
+                string bonusTag = combo >= 15 ? " (+50% $)" : (combo >= 8 ? " (+25% $)" : (combo >= 4 ? " (+15% $)" : ""));
+                comboText.text = $"{combo}x COMBO!{bonusTag}";
+                comboText.color = combo >= 15 ? new Color(1f, 0.35f, 0.25f) : (combo >= 8 ? new Color(1f, 0.78f, 0.16f) : new Color(0.42f, 0.96f, 1f));
             }
         }
 
@@ -187,7 +241,7 @@ namespace IronKnuckle
                 if (bossFillImage != null) bossFillImage.fillAmount = boss.HealthNormalized;
                 if (bossNameText != null)
                 {
-                    string guardTag = boss.IsArmored ? " [GUARD UP - USE UPPERCUT!]" : "";
+                    string guardTag = boss.IsArmored ? " [GUARD - UPPERCUT!]" : "";
                     bossNameText.text = $"{boss.DisplayName.ToUpper()} ({Mathf.CeilToInt(boss.CurrentHealth)} HP){guardTag}";
                 }
             }
@@ -207,10 +261,7 @@ namespace IronKnuckle
             {
                 for (int i = 0; i < cooldownOverlayImages.Length; i++)
                 {
-                    if (cooldownOverlayImages[i] != null)
-                    {
-                        cooldownOverlayImages[i].fillAmount = cdNorm;
-                    }
+                    if (cooldownOverlayImages[i] != null) cooldownOverlayImages[i].fillAmount = cdNorm;
                 }
             }
 
@@ -223,7 +274,7 @@ namespace IronKnuckle
                 }
                 else
                 {
-                    cooldownTimerText.text = "STANCE READY  ·  TAP OR PRESS [1] [2] [3]";
+                    cooldownTimerText.text = "STANCE READY  (TAP OR 1/2/3)";
                     cooldownTimerText.color = new Color(0.65f, 0.96f, 0.75f);
                 }
             }
@@ -231,8 +282,8 @@ namespace IronKnuckle
             if (activeStanceLabel != null)
             {
                 string role = active == BoxingStance.Jab
-                    ? "JAB LOCK  (FAST + INTERRUPT)"
-                    : (active == BoxingStance.Hook ? "HOOK LOCK  (WIDE CROWD ARC)" : "UPPERCUT LOCK  (GUARD BREAK)");
+                    ? "JAB LOCK (INTERRUPT)"
+                    : (active == BoxingStance.Hook ? "HOOK LOCK (CROWD ARC)" : "UPPERCUT (GUARD BREAK)");
                 activeStanceLabel.text = role;
                 activeStanceLabel.color = active == BoxingStance.Jab
                     ? new Color(0.45f, 0.92f, 1f)
@@ -246,7 +297,7 @@ namespace IronKnuckle
             bg.color = isSelected
                 ? activeColor
                 : new Color(activeColor.r * 0.32f, activeColor.g * 0.34f, activeColor.b * 0.38f, 0.92f);
-            bg.transform.localScale = isSelected ? Vector3.one * 1.06f : Vector3.one * 0.96f;
+            bg.transform.localScale = isSelected ? Vector3.one * 1.06f : Vector3.one * 0.95f;
         }
 
         private void UpdateBannersAndFlash()
@@ -290,10 +341,7 @@ namespace IronKnuckle
         public void FlashHurt()
         {
             hurtAlpha = 0.38f;
-            if (hurtFlashOverlay != null)
-            {
-                hurtFlashOverlay.color = new Color(0.95f, 0.1f, 0.1f, hurtAlpha);
-            }
+            if (hurtFlashOverlay != null) hurtFlashOverlay.color = new Color(0.95f, 0.1f, 0.1f, hurtAlpha);
         }
 
         public void PunchCash()

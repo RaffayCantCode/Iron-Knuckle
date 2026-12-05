@@ -4,39 +4,74 @@ using UnityEngine;
 namespace IronKnuckle
 {
     /// <summary>
-    /// Spawns 3D floating damage numbers and status popups ("-10", "INTERRUPTED!",
-    /// "GUARD BROKEN!", "+$15") that drift upward and fade out.
+    /// Object-Pooled 3D floating damage numbers and combat callouts (Assignment 4 Requirement 7).
+    /// Reuses TextMesh GameObjects instead of allocating new objects on every punch.
     /// </summary>
     public class FloatingText : MonoBehaviour
     {
+        private static ObjectPool<FloatingText> pool;
+        private static Transform poolRoot;
+
         private TextMesh textMesh;
         private Color baseColor;
         private float lifetime = 0.85f;
         private float elapsed;
         private Vector3 floatVelocity;
 
+        public static void ResetPool()
+        {
+            pool = null;
+            poolRoot = null;
+        }
+
         public static void Spawn(Vector3 worldPos, string text, Color color, float scale = 1f)
         {
-            GameObject go = new GameObject("FloatingText_" + text);
-            Vector2 jitter = Random.insideUnitCircle * 0.25f;
-            go.transform.position = worldPos + new Vector3(jitter.x, 0f, jitter.y);
+            EnsurePool();
+            FloatingText ft = pool.Get();
+            ft.Activate(worldPos, text, color, scale);
+        }
 
+        private static void EnsurePool()
+        {
+            if (poolRoot == null)
+            {
+                GameObject rootObj = new GameObject("Pool_FloatingText");
+                poolRoot = rootObj.transform;
+                pool = new ObjectPool<FloatingText>(CreateTextObject, poolRoot, 24);
+            }
+        }
+
+        private static FloatingText CreateTextObject()
+        {
+            GameObject go = new GameObject("FloatingText");
             TextMesh tm = go.AddComponent<TextMesh>();
-            tm.text = text;
             tm.fontSize = 48;
-            tm.characterSize = 0.09f * scale;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.fontStyle = FontStyle.Bold;
-            tm.color = color;
 
             Renderer rend = go.GetComponent<Renderer>();
             if (rend != null) rend.sortingOrder = 50;
 
             FloatingText ft = go.AddComponent<FloatingText>();
             ft.textMesh = tm;
-            ft.baseColor = color;
-            ft.floatVelocity = new Vector3(Random.Range(-0.35f, 0.35f), 2.1f, Random.Range(-0.2f, 0.35f));
+            return ft;
+        }
+
+        private void Activate(Vector3 worldPos, string text, Color color, float scale)
+        {
+            Vector2 jitter = Random.insideUnitCircle * 0.25f;
+            transform.position = worldPos + new Vector3(jitter.x, 0f, jitter.y);
+            transform.localScale = Vector3.one;
+
+            textMesh.text = text;
+            textMesh.characterSize = 0.085f * scale;
+            textMesh.color = color;
+
+            baseColor = color;
+            elapsed = 0f;
+            lifetime = 0.85f;
+            floatVelocity = new Vector3(Random.Range(-0.35f, 0.35f), 2.1f, Random.Range(-0.2f, 0.35f));
         }
 
         private void LateUpdate()
@@ -64,7 +99,8 @@ namespace IronKnuckle
 
             if (elapsed >= lifetime)
             {
-                Destroy(gameObject);
+                if (pool != null) pool.Release(this);
+                else gameObject.SetActive(false);
             }
         }
     }

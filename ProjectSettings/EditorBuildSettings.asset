@@ -6,8 +6,23 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Scenes/MainMenu.unity
+    guid: 5b18c8c6e11024b4b8c3ef71bd888572
+  - enabled: 1
+    path: Assets/Scenes/Level1_BackAlley.unity
+    guid: d6fe935febe3ef34e9ed7394bdce4164
+  - enabled: 1
+    path: Assets/Scenes/Level2_UndergroundGym.unity
+    guid: e397419da8a751a4ba74124c72576995
+  - enabled: 1
+    path: Assets/Scenes/Level3_ParkingGarage.unity
+    guid: 945c83c9ebb98264b95411647e39793f
+  - enabled: 1
+    path: Assets/Scenes/Level4_NightclubVIP.unity
+    guid: 84cf32d9681bf254199591bd1ebe971f
+  - enabled: 1
+    path: Assets/Scenes/Level5_Penthouse.unity
+    guid: bd0e9e9a7455f6a4dbb84056a1c06c02
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

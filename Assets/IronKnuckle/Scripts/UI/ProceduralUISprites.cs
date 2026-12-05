@@ -78,7 +78,7 @@ namespace IronKnuckle
         {
             get
             {
-                if (roundedButtonSprite == null) roundedButtonSprite = MakeRoundedBoxSprite(96, 96, 20f, 3.5f);
+                if (roundedButtonSprite == null) roundedButtonSprite = MakeBeveledArcadeButtonSprite(112, 112, 24f);
                 return roundedButtonSprite;
             }
         }
@@ -253,6 +253,65 @@ namespace IronKnuckle
             tex.SetPixels(pixels);
             tex.Apply();
             int b = Mathf.RoundToInt(radius + 2f);
+            return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+        }
+
+        /// <summary>VOODOO-style glossy 3D beveled arcade button: dark outline, bright top shine, and thick bottom lip.</summary>
+        private static Sprite MakeBeveledArcadeButtonSprite(int width, int height, float radius)
+        {
+            Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color[] pixels = new Color[width * height];
+
+            float halfW = width * 0.5f - 2f;
+            float halfH = height * 0.5f - 2f;
+            float r = Mathf.Min(radius, Mathf.Min(halfW, halfH));
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float px = Mathf.Abs((x + 0.5f) - width * 0.5f);
+                    float py = Mathf.Abs((y + 0.5f) - height * 0.5f);
+
+                    float qx = Mathf.Max(px - (halfW - r), 0f);
+                    float qy = Mathf.Max(py - (halfH - r), 0f);
+                    float sdf = Mathf.Sqrt(qx * qx + qy * qy) - r;
+
+                    float alpha = Mathf.Clamp01(0.5f - sdf);
+                    if (alpha <= 0f) { pixels[y * width + x] = Color.clear; continue; }
+
+                    float vNorm = (float)y / height;
+                    float shade;
+
+                    if (sdf > -3.2f)
+                    {
+                        // Crisp dark cartoon outline
+                        shade = 0.24f;
+                    }
+                    else if (y < 14)
+                    {
+                        // Thick 3D darker bottom bevel lip
+                        shade = 0.62f;
+                    }
+                    else if (y > height - 15)
+                    {
+                        // Bright glossy top rim highlight
+                        shade = 1.0f;
+                    }
+                    else
+                    {
+                        // Smooth glossy upper sheen + saturated mid body
+                        shade = vNorm > 0.55f ? Mathf.Lerp(0.92f, 1.0f, (vNorm - 0.55f) / 0.45f) : Mathf.Lerp(0.82f, 0.92f, vNorm / 0.55f);
+                    }
+
+                    pixels[y * width + x] = new Color(shade, shade, shade, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+            int b = Mathf.RoundToInt(radius + 4f);
             return Sprite.Create(tex, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
         }
     }

@@ -17,7 +17,7 @@ MonoBehaviour:
   startsArmored: 0
   armoredDamageMultiplier: 0.2
   knockbackMultiplier: 1
-  wakeRadius: 7.5
+  wakeRadius: 6.8
   alertRadius: 4.2
   moveSpeed: 3.5
   turnSpeed: 540

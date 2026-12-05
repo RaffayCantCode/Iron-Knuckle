@@ -7,24 +7,31 @@ using UnityEngine.SceneManagement;
 
 namespace IronKnuckle
 {
-    public enum GameState { Playing, ChoosingUpgrade, Won, Failed }
+    public enum GameState { MainMenu, Loading, Playing, Paused, ChoosingUpgrade, Won, Failed }
 
     /// <summary>Everything the end screen needs to show.</summary>
     public struct RunResult
     {
         public bool won;
+        public int levelNumber;
+        public string chapterName;
         public float time;
         public int kills;
-        public int cash;
+        public int runCash;
+        public int clearBonus;
+        public int totalEarned;
+        public int score;
         public float healthPercent;
         public int interrupts;
+        public bool hasCheckpoint;
         public bool starTime, starHealth, starInterrupts;
         public int StarCount => (starTime ? 1 : 0) + (starHealth ? 1 : 0) + (starInterrupts ? 1 : 0);
     }
 
     /// <summary>
-    /// Owns the run: game state, cash, kills, in-run upgrade milestones (Card 7),
-    /// boss -> gate -> win, player death -> fail, and in-Play-mode restart (Card 8).
+    /// Central orchestrator for the complete Iron Knuckle game loop (Assignment 4):
+    /// Main Menu -> Loading -> 5 Progressive Levels -> Pause / Upgrades -> Win/Lose ->
+    /// Mock 2x Rewarded Ad -> Shop Meta Progression -> SaveManager.
     /// </summary>
     [DefaultExecutionOrder(-500)]
     public class GameManager : MonoBehaviour
@@ -32,7 +39,8 @@ namespace IronKnuckle
         public static GameManager Instance { get; private set; }
         public static bool IsPlaying => Instance != null && Instance.State == GameState.Playing;
 
-        [Header("References")]
+        [Header("Scene & UI References")]
+        [SerializeField] private Level1Bootstrap levelBuilder;
         [SerializeField] private PlayerHealth playerHealth;
         [SerializeField] private PlayerCombat playerCombat;
         [SerializeField] private PlayerMovement playerMovement;
@@ -40,42 +48,44 @@ namespace IronKnuckle
         [SerializeField] private UpgradePanel upgradePanel;
         [SerializeField] private EndPanel endPanel;
         [SerializeField] private ExitGate exitGate;
+        [SerializeField] private MenuFlowController menuFlow;
 
         [Header("In-Run Upgrades (Card 7)")]
         [SerializeField] private int killsPerUpgrade = 4;
-        [Tooltip("Small delay so the kill feedback plays before the game pauses.")]
         [SerializeField] private float upgradePopupDelay = 0.35f;
         [SerializeField] private UpgradeSO[] upgradePool;
 
         [Header("Game Feel")]
-        [Tooltip("Time scale used during hit-stop freeze frames.")]
         [SerializeField] private float hitStopTimeScale = 0.05f;
+        [SerializeField] private float endPanelDelay = 1.0f;
 
-        [Header("Win / Fail (Card 8)")]
-        [SerializeField] private float endPanelDelay = 1.2f;
-
-        [Header("3-Star Rules (Level 1 row of the A2 table)")]
-        [SerializeField] private float starTargetTime = 90f;
-        [SerializeField, Range(0f, 1f)] private float starHealthPercent = 0.75f;
-        [SerializeField] private int starInterrupts = 5;
-
-        [Header("Intro")]
-        [SerializeField, TextArea] private string introHint =
-            "DRAG (left side) or WASD to move.\nGet close and you PUNCH AUTOMATICALLY.";
-        [SerializeField] private float introHintDelay = 0.5f;
-
-        public GameState State { get; private set; } = GameState.Playing;
+        public GameState State { get; private set; } = GameState.MainMenu;
+        public int CurrentLevelNumber { get; private set; } = 1;
+        public LevelDefinitionSO CurrentLevelDef { get; private set; }
         public float ElapsedTime { get; private set; }
-        public int Cash { get; private set; }
+        public int Cash { get; private set; } // Cash looted in current run
         public int Kills { get; private set; }
         public int KillsSinceUpgrade { get; private set; }
         public int KillsPerUpgrade => killsPerUpgrade;
         public int JabInterrupts { get; private set; }
+        public int ComboCount { get; private set; }
+        public int MaxCombo { get; private set; }
+        public float ComboTimer { get; private set; }
+        public float ComboDuration => 3.5f;
+        public float ComboNormalized => Mathf.Clamp01(ComboTimer / ComboDuration);
+        public float ComboCashMultiplier => ComboCount >= 15 ? 1.5f : (ComboCount >= 8 ? 1.25f : (ComboCount >= 4 ? 1.15f : 1.0f));
         public EnemyController ActiveBoss { get; private set; }
         public bool BossDefeated { get; private set; }
         public int LastResumeFrame { get; private set; } = -1;
+
+        public bool HasCheckpoint { get; private set; }
+        public Vector3 CheckpointPosition { get; private set; }
+        public RunResult LastRunResult { get; private set; }
+        public bool AdRewardClaimedForRun { get; private set; }
+
         public PlayerHealth Player => playerHealth;
         public HUDController Hud => hud;
+        public MenuFlowController MenuFlow => menuFlow;
 
         private readonly Dictionary<UpgradeSO, int> upgradeLevels = new Dictionary<UpgradeSO, int>();
         private int pendingUpgrades;
@@ -85,29 +95,8 @@ namespace IronKnuckle
         private void Awake()
         {
             Instance = this;
-            Time.timeScale = 1f; // safety: a previous run may have ended while paused
-            EnsureReferences();
-        }
-
-        private void EnsureReferences()
-        {
-            if (playerHealth == null) playerHealth = Object.FindFirstObjectByType<PlayerHealth>();
-            if (playerCombat == null) playerCombat = Object.FindFirstObjectByType<PlayerCombat>();
-            if (playerMovement == null) playerMovement = Object.FindFirstObjectByType<PlayerMovement>();
-            if (hud == null) hud = Object.FindFirstObjectByType<HUDController>();
-            if (upgradePanel == null) upgradePanel = Object.FindFirstObjectByType<UpgradePanel>(FindObjectsInactive.Include);
-            if (endPanel == null) endPanel = Object.FindFirstObjectByType<EndPanel>(FindObjectsInactive.Include);
-            if (exitGate == null) exitGate = Object.FindFirstObjectByType<ExitGate>();
-
-            if (upgradePool == null || upgradePool.Length == 0 || upgradePool[0] == null)
-            {
-                Level1Bootstrap boot = Object.FindFirstObjectByType<Level1Bootstrap>();
-                if (boot != null)
-                {
-                    boot.EnsureDefaultDataAssets();
-                    upgradePool = new UpgradeSO[] { boot.heavyGlovesUpgrade, boot.adrenalineRushUpgrade, boot.ironChinUpgrade };
-                }
-            }
+            Time.timeScale = 1f;
+            SaveManager.Load();
         }
 
         private void OnDestroy()
@@ -115,43 +104,274 @@ namespace IronKnuckle
             if (Instance == this) Instance = null;
         }
 
-        private void Start()
+        public void BindRuntimeReferences(
+            Level1Bootstrap builder,
+            MenuFlowController flow,
+            HUDController hudCtrl,
+            UpgradePanel upPanel,
+            EndPanel ePanel,
+            UpgradeSO[] inRunUpgrades)
         {
-            if (hud != null) StartCoroutine(ShowIntroHint());
+            levelBuilder = builder;
+            menuFlow = flow;
+            hud = hudCtrl;
+            upgradePanel = upPanel;
+            endPanel = ePanel;
+            upgradePool = inRunUpgrades;
         }
 
-        private IEnumerator ShowIntroHint()
+        public void BindLevelEntities(
+            LevelDefinitionSO levelDef,
+            PlayerHealth pHealth,
+            PlayerCombat pCombat,
+            PlayerMovement pMove,
+            ExitGate gate)
         {
-            yield return new WaitForSecondsRealtime(introHintDelay);
-            hud.ShowHint(introHint, 5f);
+            CurrentLevelDef = levelDef;
+            CurrentLevelNumber = levelDef != null ? levelDef.levelNumber : 1;
+            killsPerUpgrade = CurrentLevelNumber == 1 ? 4 : (CurrentLevelNumber <= 3 ? 5 : 6);
+            playerHealth = pHealth;
+            playerCombat = pCombat;
+            playerMovement = pMove;
+            exitGate = gate;
+        }
+
+        public static string GetSceneNameForLevel(int levelNumber)
+        {
+            switch (levelNumber)
+            {
+                case 1: return "Level1_BackAlley";
+                case 2: return "Level2_UndergroundGym";
+                case 3: return "Level3_ParkingGarage";
+                case 4: return "Level4_NightclubVIP";
+                case 5: return "Level5_Penthouse";
+                default: return "MainMenu";
+            }
+        }
+
+        public void EnterMainMenu()
+        {
+            Time.timeScale = 1f;
+            StopAllCoroutines();
+            StartCoroutine(LoadMainMenuSceneRoutine());
+        }
+
+        private IEnumerator LoadMainMenuSceneRoutine()
+        {
+            State = GameState.Loading;
+            ActiveBoss = null;
+            BossDefeated = false;
+            HasCheckpoint = false;
+            pendingUpgrades = 0;
+            upgradeRoutineRunning = false;
+
+            if (upgradePanel != null) upgradePanel.Hide();
+            if (endPanel != null) endPanel.Hide();
+            if (hud != null) hud.SetGameplayHudVisible(false);
+
+            if (SceneManager.GetActiveScene().name != "MainMenu" && Application.CanStreamedLevelBeLoaded("MainMenu"))
+            {
+                if (menuFlow != null) menuFlow.ShowLoadingScreen("RETURNING TO MAIN MENU", "Spend your Cash in the Fight Shop to evolve your Gloves!");
+                AsyncOperation op = SceneManager.LoadSceneAsync("MainMenu");
+                while (op != null && !op.isDone)
+                {
+                    if (menuFlow != null) menuFlow.SetLoadingProgress(op.progress);
+                    yield return null;
+                }
+            }
+
+            if (levelBuilder != null)
+            {
+                levelBuilder.ClearActiveLevelWorld();
+                levelBuilder.ShowMainMenuShowcase(true);
+            }
+
+            State = GameState.MainMenu;
+            if (menuFlow != null) menuFlow.ShowMainMenu();
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayMenuMusic();
+        }
+
+        public void StartLevel(int levelNumber)
+        {
+            int clamped = Mathf.Clamp(levelNumber, 1, 5);
+            // Enforce proper sequential progression: cannot launch locked chapters!
+            if (clamped > SaveManager.Data.highestUnlockedLevel)
+            {
+                SfxPlayer.Play(SfxType.Blocked);
+                return;
+            }
+            StopAllCoroutines();
+            StartCoroutine(LoadLevelRoutine(clamped));
+        }
+
+        /// <summary>Used when pressing Play directly inside a specific Level scene in the Unity Editor.</summary>
+        public void InitializeAlreadyLoadedLevel(int levelNumber)
+        {
+            StopAllCoroutines();
+            StartCoroutine(InitCurrentSceneLevelRoutine(Mathf.Clamp(levelNumber, 1, 5)));
+        }
+
+        private IEnumerator LoadLevelRoutine(int levelNumber)
+        {
+            Time.timeScale = 1f;
+            State = GameState.Loading;
+            ResetRunCounters();
+
+            if (upgradePanel != null) upgradePanel.Hide();
+            if (endPanel != null) endPanel.Hide();
+            if (hud != null) hud.SetGameplayHudVisible(false);
+
+            LevelDefinitionSO def = levelBuilder != null ? levelBuilder.GetLevelDefinition(levelNumber) : null;
+            string title = def != null ? $"CHAPTER {def.levelNumber}: {def.chapterName.ToUpper()}" : $"LEVEL {levelNumber}";
+            string tip = def != null ? def.subtitle : "Use JAB [1] to interrupt red flashes and UPPERCUT [3] to break blue shields!";
+
+            if (menuFlow != null) menuFlow.ShowLoadingScreen(title, tip);
+
+            string targetScene = GetSceneNameForLevel(levelNumber);
+            if (Application.CanStreamedLevelBeLoaded(targetScene))
+            {
+                AsyncOperation op = SceneManager.LoadSceneAsync(targetScene);
+                while (op != null && !op.isDone)
+                {
+                    if (menuFlow != null) menuFlow.SetLoadingProgress(op.progress * 0.7f);
+                    yield return null;
+                }
+            }
+
+            // Finish smooth loading bar and construct the level world cleanly inside its own scene!
+            float elapsed = 0f;
+            float postLoadDuration = 0.45f;
+            bool built = false;
+            while (elapsed < postLoadDuration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float pct = 0.7f + 0.3f * Mathf.Clamp01(elapsed / postLoadDuration);
+                if (!built && levelBuilder != null)
+                {
+                    levelBuilder.BuildLevelWorld(levelNumber);
+                    built = true;
+                }
+                if (menuFlow != null) menuFlow.SetLoadingProgress(pct);
+                yield return null;
+            }
+            if (!built && levelBuilder != null) levelBuilder.BuildLevelWorld(levelNumber);
+
+            ActivateGameplayHUD(def, title, tip);
+        }
+
+        private IEnumerator InitCurrentSceneLevelRoutine(int levelNumber)
+        {
+            Time.timeScale = 1f;
+            State = GameState.Loading;
+            ResetRunCounters();
+            yield return null;
+
+            LevelDefinitionSO def = levelBuilder != null ? levelBuilder.GetLevelDefinition(levelNumber) : null;
+            string title = def != null ? $"CHAPTER {def.levelNumber}: {def.chapterName.ToUpper()}" : $"LEVEL {levelNumber}";
+            string tip = def != null ? def.subtitle : "";
+
+            if (levelBuilder != null) levelBuilder.BuildLevelWorld(levelNumber);
+            ActivateGameplayHUD(def, title, tip);
+        }
+
+        private void ResetRunCounters()
+        {
+            pendingUpgrades = 0;
+            upgradeRoutineRunning = false;
+            upgradeLevels.Clear();
+            ElapsedTime = 0f;
+            Cash = 0;
+            Kills = 0;
+            KillsSinceUpgrade = 0;
+            JabInterrupts = 0;
+            ComboCount = 0;
+            MaxCombo = 0;
+            ComboTimer = 0f;
+            ActiveBoss = null;
+            BossDefeated = false;
+            HasCheckpoint = false;
+            AdRewardClaimedForRun = false;
+            if (levelBuilder != null) levelBuilder.ShowMainMenuShowcase(false);
+        }
+
+        private void ActivateGameplayHUD(LevelDefinitionSO def, string title, string tip)
+        {
+            if (menuFlow != null) menuFlow.HideAllMenus();
+            if (hud != null)
+            {
+                hud.BindPlayer(playerHealth, playerCombat, playerHealth != null ? playerHealth.GetComponent<PlayerInputReader>() : null);
+                hud.SetGameplayHudVisible(true);
+                hud.ShowBanner(title, def != null ? def.accentNeonColor : Color.cyan, 2.2f);
+                hud.ShowHint(tip, 5.0f);
+            }
+
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayCombatMusic();
+            State = GameState.Playing;
+            ApplyTimeScale();
         }
 
         private void Update()
         {
-            if (State == GameState.Playing) ElapsedTime += Time.deltaTime;
-
-            // Restart from the end screen with the keyboard too (R).
-            if ((State == GameState.Won || State == GameState.Failed) && Keyboard.current != null &&
-                Keyboard.current.rKey.wasPressedThisFrame)
+            if (State == GameState.Playing)
             {
-                Restart();
+                ElapsedTime += Time.deltaTime;
+                if (ComboTimer > 0f)
+                {
+                    ComboTimer -= Time.deltaTime;
+                    if (ComboTimer <= 0f) ComboCount = 0;
+                }
+            }
+
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.escapeKey.wasPressedThisFrame || kb.pKey.wasPressedThisFrame)
+                {
+                    if (State == GameState.Playing) PauseGame();
+                    else if (State == GameState.Paused) ResumeGame();
+                }
+
+                if ((State == GameState.Won || State == GameState.Failed) && kb.rKey.wasPressedThisFrame)
+                {
+                    Restart();
+                }
             }
 
             ApplyTimeScale();
         }
 
-        /// <summary>One place decides the time scale so pause and hit-stop never fight.</summary>
         private void ApplyTimeScale()
         {
             float target = 1f;
-            if (State == GameState.ChoosingUpgrade) target = 0f;
+            if (State == GameState.ChoosingUpgrade || State == GameState.Paused) target = 0f;
             else if (State == GameState.Playing && Time.unscaledTime < hitStopEndRealtime) target = hitStopTimeScale;
+
             if (!Mathf.Approximately(Time.timeScale, target)) Time.timeScale = target;
         }
 
-        // ---------------------------------------------------------------- feedback helpers
+        // ---------------------------------------------------------------- Pause / Resume
 
-        /// <summary>Freeze-frame for a few milliseconds to make big hits feel heavy.</summary>
+        public void PauseGame()
+        {
+            if (State != GameState.Playing) return;
+            State = GameState.Paused;
+            ApplyTimeScale();
+            SfxPlayer.Play(SfxType.ButtonClick);
+            if (menuFlow != null) menuFlow.ShowPausePanel();
+        }
+
+        public void ResumeGame()
+        {
+            if (State != GameState.Paused) return;
+            if (menuFlow != null) menuFlow.HidePausePanel();
+            State = GameState.Playing;
+            LastResumeFrame = Time.frameCount;
+            ApplyTimeScale();
+            SfxPlayer.Play(SfxType.ButtonClick);
+        }
+
+        // ---------------------------------------------------------------- Feedback & Checkpoints
+
         public void HitStop(float duration)
         {
             if (State != GameState.Playing || duration <= 0f) return;
@@ -159,17 +379,54 @@ namespace IronKnuckle
             ApplyTimeScale();
         }
 
-        // ---------------------------------------------------------------- economy & stats
+        public void SetCheckpoint(Vector3 worldPos)
+        {
+            HasCheckpoint = true;
+            CheckpointPosition = worldPos;
+        }
+
+        public void RespawnAtCheckpoint()
+        {
+            if (!HasCheckpoint || playerHealth == null) return;
+            if (endPanel != null) endPanel.Hide();
+            State = GameState.Playing;
+            ApplyTimeScale();
+            playerHealth.RespawnAtCheckpoint(CheckpointPosition);
+            SfxPlayer.Play(SfxType.Checkpoint);
+        }
+
+        // ---------------------------------------------------------------- Economy & Stats
 
         public void AddCash(int amount)
         {
-            Cash += amount;
+            if (amount <= 0) return;
+            int boosted = Mathf.RoundToInt(amount * ComboCashMultiplier);
+            Cash += boosted;
             if (hud != null) hud.PunchCash();
+        }
+
+        public void RegisterComboHit(int hitCount = 1)
+        {
+            ComboCount += Mathf.Max(1, hitCount);
+            if (ComboCount > MaxCombo) MaxCombo = ComboCount;
+            ComboTimer = ComboDuration;
+
+            if (ComboCount == 10 && hud != null)
+                hud.ShowBanner("10x COMBO! (+25% CASH)", new Color(1f, 0.72f, 0.15f), 1.4f);
+            else if (ComboCount == 20 && hud != null)
+                hud.ShowBanner("20x UNSTOPPABLE! (+50% CASH)", new Color(1f, 0.35f, 0.2f), 1.6f);
+        }
+
+        public void ResetCombo()
+        {
+            ComboCount = 0;
+            ComboTimer = 0f;
         }
 
         public void RegisterInterrupt()
         {
             JabInterrupts++;
+            RegisterComboHit(2); // Interrupting an enemy wind-up gives bonus +2 Combo!
         }
 
         public void SetActiveBoss(EnemyController boss)
@@ -179,7 +436,6 @@ namespace IronKnuckle
             if (hud != null) hud.ShowBanner("BOSS: " + boss.DisplayName.ToUpper(), new Color(1f, 0.3f, 0.25f));
         }
 
-        /// <summary>Called by every enemy when it dies.</summary>
         public void RegisterKill(EnemyController enemy)
         {
             Kills++;
@@ -201,17 +457,15 @@ namespace IronKnuckle
             }
         }
 
-        // ---------------------------------------------------------------- upgrades (Card 7)
+        // ---------------------------------------------------------------- In-Run Upgrades (Card 7)
 
         private IEnumerator OpenUpgradeWhenReady()
         {
             upgradeRoutineRunning = true;
             yield return new WaitForSecondsRealtime(upgradePopupDelay);
 
-            // Wait until we are back in normal play (never stack two panels).
-            while (State == GameState.ChoosingUpgrade) yield return null;
+            while (State == GameState.ChoosingUpgrade || State == GameState.Paused) yield return null;
 
-            EnsureReferences();
             if (State == GameState.Playing && pendingUpgrades > 0)
             {
                 if (upgradePanel != null && upgradePool != null && upgradePool.Length > 0)
@@ -224,8 +478,6 @@ namespace IronKnuckle
                 else
                 {
                     pendingUpgrades = 0;
-                    State = GameState.Playing;
-                    ApplyTimeScale();
                 }
             }
             upgradeRoutineRunning = false;
@@ -236,7 +488,6 @@ namespace IronKnuckle
             return upgradeLevels.TryGetValue(upgrade, out int level) ? level : 0;
         }
 
-        /// <summary>Called by the upgrade panel when the player picks a card.</summary>
         public void ChooseUpgrade(UpgradeSO upgrade)
         {
             if (State != GameState.ChoosingUpgrade) return;
@@ -252,13 +503,13 @@ namespace IronKnuckle
 
             if (hud != null) hud.ShowBanner(upgrade.title.ToUpper() + "!", upgrade.color);
             SfxPlayer.Play(SfxType.UpgradeChosen);
-            FxSpawner.Burst(playerHealth.transform.position + Vector3.up, upgrade.color, 40);
+            FxSpawner.Burst(playerHealth.transform.position + Vector3.up, upgrade.color, 34);
             CameraFollow.Shake(0.15f, 0.2f);
 
             if (pendingUpgrades > 0 && !upgradeRoutineRunning) StartCoroutine(OpenUpgradeWhenReady());
         }
 
-        // ---------------------------------------------------------------- win / fail (Card 8)
+        // ---------------------------------------------------------------- Win / Fail / 2x Ad / Restart
 
         private void OnBossDefeated()
         {
@@ -266,11 +517,12 @@ namespace IronKnuckle
             if (exitGate != null) exitGate.Open();
             if (hud != null)
             {
-                hud.ShowBanner("DEBT COLLECTED!\nEXIT OPEN!", new Color(0.3f, 1f, 0.4f));
-                hud.ShowHint("Knuckles is down! Walk through the green EXIT gate.", 6f);
+                string bossLabel = CurrentLevelDef != null ? CurrentLevelDef.bossName.ToUpper() : "THE BOSS";
+                hud.ShowBanner($"{bossLabel} DEFEATED!\nEXIT GATE OPEN!", new Color(0.25f, 1f, 0.45f), 2.8f);
+                hud.ShowHint("Walk through the glowing GREEN Exit Gate at the top to collect your bounty!", 6f);
             }
             SfxPlayer.Play(SfxType.GateOpen);
-            CameraFollow.Shake(0.5f, 0.6f);
+            CameraFollow.Shake(0.45f, 0.55f);
         }
 
         public void PlayerReachedExit()
@@ -289,36 +541,71 @@ namespace IronKnuckle
             ApplyTimeScale();
             if (upgradePanel != null) upgradePanel.Hide();
 
+            float targetTime = CurrentLevelDef != null ? CurrentLevelDef.targetTimeSeconds : 90f;
+            float targetHp = CurrentLevelDef != null ? CurrentLevelDef.targetHealthPercent : 0.70f;
+            int targetInt = CurrentLevelDef != null ? CurrentLevelDef.targetInterrupts : 3;
+            int clearBonus = won && CurrentLevelDef != null ? CurrentLevelDef.clearBonusCash : 0;
+
+            int totalEarned = Cash + clearBonus;
+            int score = totalEarned * 10 + Kills * 50 + JabInterrupts * 75 + (won ? 500 : 0);
+
             RunResult result = new RunResult
             {
                 won = won,
+                levelNumber = CurrentLevelNumber,
+                chapterName = CurrentLevelDef != null ? CurrentLevelDef.chapterName : "Back Alley",
                 time = ElapsedTime,
                 kills = Kills,
-                cash = Cash,
+                runCash = Cash,
+                clearBonus = clearBonus,
+                totalEarned = totalEarned,
+                score = score,
                 healthPercent = playerHealth != null ? playerHealth.HealthNormalized : 0f,
-                interrupts = JabInterrupts
+                interrupts = JabInterrupts,
+                hasCheckpoint = HasCheckpoint
             };
-            result.starTime = won && result.time <= starTargetTime;
-            result.starHealth = won && result.healthPercent >= starHealthPercent;
-            result.starInterrupts = won && result.interrupts >= starInterrupts;
+            result.starTime = won && result.time <= targetTime;
+            result.starHealth = won && result.healthPercent >= targetHp;
+            result.starInterrupts = won && result.interrupts >= targetInt;
+            LastRunResult = result;
+
+            // Bank cash immediately to persistent SaveManager (even on defeat, so players can visit Shop!)
+            SaveManager.AddBankCash(totalEarned);
+            if (won)
+            {
+                SaveManager.RecordLevelWin(CurrentLevelNumber, result.StarCount, score);
+            }
 
             SfxPlayer.Play(won ? SfxType.Win : SfxType.Lose);
-            StartCoroutine(ShowEndPanel(result));
+            StartCoroutine(ShowEndPanelRoutine(result, targetTime, targetHp, targetInt));
         }
 
-        private IEnumerator ShowEndPanel(RunResult result)
+        private IEnumerator ShowEndPanelRoutine(RunResult result, float targetTime, float targetHp, int targetInt)
         {
             yield return new WaitForSecondsRealtime(endPanelDelay);
-            if (endPanel != null) endPanel.Show(result, starTargetTime, starHealthPercent, starInterrupts);
+            if (endPanel != null) endPanel.Show(result, targetTime, targetHp, targetInt);
         }
 
-        /// <summary>Reloads the level without leaving Play mode.</summary>
+        /// <summary>Called ONLY after the optional 3-second Mock Rewarded Ad finishes (Assignment 4 Req 6).</summary>
+        public int ClaimDoubleCashAdReward()
+        {
+            if (AdRewardClaimedForRun) return 0;
+            AdRewardClaimedForRun = true;
+            int bonus = Mathf.Max(25, LastRunResult.totalEarned);
+            SaveManager.AddBankCash(bonus);
+            SfxPlayer.Play(SfxType.AdReward);
+            return bonus;
+        }
+
         public void Restart()
         {
-            Time.timeScale = 1f;
-            Scene scene = SceneManager.GetActiveScene();
-            if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
-            else SceneManager.LoadScene(scene.name);
+            StartLevel(CurrentLevelNumber);
+        }
+
+        public void NextLevel()
+        {
+            int next = Mathf.Clamp(CurrentLevelNumber + 1, 1, 5);
+            StartLevel(next);
         }
     }
 }

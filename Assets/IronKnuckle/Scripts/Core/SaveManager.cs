@@ -1,0 +1,214 @@
+#pragma warning disable CS0649
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace IronKnuckle
+{
+    [Serializable]
+    public class PlayerSaveData
+    {
+        public int totalCash = 0;
+        public int highestUnlockedLevel = 1; // 1..5
+        public int[] upgradeLevels = new int[4]; // PunchPower, MaxHealth, MoveSpeed, CashMagnet
+        public int[] bestStarsPerLevel = new int[5]; // 0..3 for Levels 1..5
+        public int[] bestScorePerLevel = new int[5];
+        public float masterVolume = 0.85f;
+        public float musicVolume = 0.65f;
+        public float sfxVolume = 0.90f;
+    }
+
+    /// <summary>
+    /// Persistent Save & Load system (Assignment 4 Requirement 4).
+    /// Writes JSON to Application.persistentDataPath AND mirrors to PlayerPrefs immediately
+    /// on every purchase, cash earn, level clear, or settings change (never only OnApplicationQuit).
+    /// </summary>
+    public static class SaveManager
+    {
+        private const string PrefsKey = "IronKnuckle_SaveData_v1";
+        private static string FilePath => Path.Combine(Application.persistentDataPath, "iron_knuckle_save.json");
+
+        private static PlayerSaveData cachedData;
+
+        public static PlayerSaveData Data
+        {
+            get
+            {
+                if (cachedData == null) Load();
+                return cachedData;
+            }
+        }
+
+        public static void Load()
+        {
+            string json = null;
+
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    json = File.ReadAllText(FilePath);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SaveManager] File load failed, falling back to PlayerPrefs: " + e.Message);
+            }
+
+            if (string.IsNullOrEmpty(json) && PlayerPrefs.HasKey(PrefsKey))
+            {
+                json = PlayerPrefs.GetString(PrefsKey, "");
+            }
+
+            if (!string.IsNullOrEmpty(json))
+            {
+                try
+                {
+                    cachedData = JsonUtility.FromJson<PlayerSaveData>(json);
+                }
+                catch
+                {
+                    cachedData = new PlayerSaveData();
+                }
+            }
+
+            if (cachedData == null) cachedData = new PlayerSaveData();
+            EnsureArraySizes(cachedData);
+        }
+
+        public static void Save()
+        {
+            if (cachedData == null) cachedData = new PlayerSaveData();
+            EnsureArraySizes(cachedData);
+
+            string json = JsonUtility.ToJson(cachedData, true);
+            PlayerPrefs.SetString(PrefsKey, json);
+            PlayerPrefs.Save();
+
+            try
+            {
+                File.WriteAllText(FilePath, json);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SaveManager] File write failed (PlayerPrefs still saved): " + e.Message);
+            }
+        }
+
+        public static void ResetAllProgress()
+        {
+            float m = Data.masterVolume;
+            float mu = Data.musicVolume;
+            float s = Data.sfxVolume;
+            cachedData = new PlayerSaveData
+            {
+                masterVolume = m,
+                musicVolume = mu,
+                sfxVolume = s
+            };
+            Save();
+        }
+
+        public static int GetUpgradeLevel(MetaUpgradeType type)
+        {
+            int idx = (int)type;
+            EnsureArraySizes(Data);
+            return (idx >= 0 && idx < Data.upgradeLevels.Length) ? Data.upgradeLevels[idx] : 0;
+        }
+
+        public static bool TryPurchaseUpgrade(MetaUpgradeSO upgrade)
+        {
+            if (upgrade == null) return false;
+            int idx = (int)upgrade.type;
+            EnsureArraySizes(Data);
+            int curLv = Data.upgradeLevels[idx];
+            if (curLv >= upgrade.maxLevel) return false;
+
+            int cost = upgrade.CostAt(curLv);
+            if (Data.totalCash < cost) return false;
+
+            Data.totalCash -= cost;
+            Data.upgradeLevels[idx] = curLv + 1;
+            Save();
+            return true;
+        }
+
+        public static void AddBankCash(int amount)
+        {
+            if (amount <= 0) return;
+            Data.totalCash += amount;
+            Save();
+        }
+
+        public static void RecordLevelWin(int levelNumber, int stars, int score)
+        {
+            EnsureArraySizes(Data);
+            int idx = Mathf.Clamp(levelNumber - 1, 0, 4);
+            if (stars > Data.bestStarsPerLevel[idx]) Data.bestStarsPerLevel[idx] = stars;
+            if (score > Data.bestScorePerLevel[idx]) Data.bestScorePerLevel[idx] = score;
+
+            // Strictly unlock ONLY the next single chapter (1 -> 2 -> 3 -> 4 -> 5) after beating the previous one!
+            if (levelNumber == Data.highestUnlockedLevel && Data.highestUnlockedLevel < 5)
+            {
+                Data.highestUnlockedLevel = levelNumber + 1;
+            }
+
+            Save();
+        }
+
+        public static int GetBestStars(int levelNumber)
+        {
+            EnsureArraySizes(Data);
+            int idx = Mathf.Clamp(levelNumber - 1, 0, 4);
+            return Data.bestStarsPerLevel[idx];
+        }
+
+        public static int GetTotalStars()
+        {
+            EnsureArraySizes(Data);
+            int sum = 0;
+            for (int i = 0; i < Data.bestStarsPerLevel.Length; i++) sum += Data.bestStarsPerLevel[i];
+            return sum;
+        }
+
+        /// <summary>Visible Boxer Evolution Tier (0 = Street Wraps, 1 = Iron Brass, 2 = Champion Gold).</summary>
+        public static int GetBoxerEvolutionTier()
+        {
+            int powerLv = GetUpgradeLevel(MetaUpgradeType.PunchPower);
+            if (powerLv >= 4) return 2;
+            if (powerLv >= 2) return 1;
+            return 0;
+        }
+
+        public static string GetBoxerEvolutionTitle()
+        {
+            int tier = GetBoxerEvolutionTier();
+            if (tier == 2) return "TIER 3: CHAMPION GOLD KNUCKLES";
+            if (tier == 1) return "TIER 2: IRON BRASS KNUCKLES";
+            return "TIER 1: STREET TAPE WRAPS";
+        }
+
+        private static void EnsureArraySizes(PlayerSaveData d)
+        {
+            if (d.upgradeLevels == null || d.upgradeLevels.Length < 4)
+            {
+                int[] arr = new int[4];
+                if (d.upgradeLevels != null) Array.Copy(d.upgradeLevels, arr, Math.Min(d.upgradeLevels.Length, 4));
+                d.upgradeLevels = arr;
+            }
+            if (d.bestStarsPerLevel == null || d.bestStarsPerLevel.Length < 5)
+            {
+                int[] arr = new int[5];
+                if (d.bestStarsPerLevel != null) Array.Copy(d.bestStarsPerLevel, arr, Math.Min(d.bestStarsPerLevel.Length, 5));
+                d.bestStarsPerLevel = arr;
+            }
+            if (d.bestScorePerLevel == null || d.bestScorePerLevel.Length < 5)
+            {
+                int[] arr = new int[5];
+                if (d.bestScorePerLevel != null) Array.Copy(d.bestScorePerLevel, arr, Math.Min(d.bestScorePerLevel.Length, 5));
+                d.bestScorePerLevel = arr;
+            }
+            d.highestUnlockedLevel = Mathf.Clamp(d.highestUnlockedLevel, 1, 5);
+        }
+    }
+}

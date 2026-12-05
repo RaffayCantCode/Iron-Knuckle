@@ -31,6 +31,8 @@ namespace IronKnuckle
         {
             rb = GetComponent<Rigidbody>();
             rb.sleepThreshold = 0f; // never sleep, so pickups/gate triggers always fire
+            int speedLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.MoveSpeed);
+            speedMultiplier = 1f + speedLv * 0.08f;
         }
 
         private void Update()

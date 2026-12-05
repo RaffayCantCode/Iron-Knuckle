@@ -21,10 +21,15 @@ namespace IronKnuckle
         [Header("Data Asset")]
         [SerializeField] private EnemyDataSO data;
         [SerializeField] private bool isBoss;
+        [SerializeField] private bool isFastDasher;
+
+        private float difficultyHpMult = 1f;
+        private float difficultyDmgMult = 1f;
 
         [Header("Visual References")]
         [SerializeField] private Transform visualRoot;
         [SerializeField] private Renderer bodyRenderer;
+        [SerializeField] private CharacterAnimatorRig animatorRig;
         [SerializeField] private GameObject armorShieldVisual;
         [SerializeField] private Transform telegraphRing;
         [SerializeField] private Renderer telegraphRingRenderer;
@@ -59,6 +64,7 @@ namespace IronKnuckle
 
         // Knockback & wall slam state
         private Vector3 knockbackVelocity;
+        private Vector3 lastHitDirection = Vector3.back;
         private bool canWallSlam;
         private float wallSlamBonusDmg;
         private float wallSlamMinSpd;
@@ -78,7 +84,7 @@ namespace IronKnuckle
             CapsuleCollider cap = GetComponent<CapsuleCollider>();
             if (cap != null) BodyRadius = cap.radius * Mathf.Max(transform.localScale.x, transform.localScale.z);
 
-            MaxHealth = data != null ? data.maxHealth : 40f;
+            MaxHealth = (data != null ? data.maxHealth : 40f) * difficultyHpMult;
             CurrentHealth = MaxHealth;
             IsArmored = data != null && data.startsArmored;
 
@@ -90,6 +96,16 @@ namespace IronKnuckle
 
             UpdateArmorVisual();
             SetTelegraphVisible(false, 0f);
+            UpdateHpBar();
+        }
+
+        public void ApplyDifficultyScaling(float hpMult, float dmgMult, bool fastDash = false)
+        {
+            difficultyHpMult = Mathf.Max(0.5f, hpMult);
+            difficultyDmgMult = Mathf.Max(0.5f, dmgMult);
+            isFastDasher = fastDash;
+            MaxHealth = (data != null ? data.maxHealth : 40f) * difficultyHpMult;
+            CurrentHealth = MaxHealth;
             UpdateHpBar();
         }
 
@@ -113,9 +129,10 @@ namespace IronKnuckle
             if (whiteFlashTimer > 0f)
             {
                 whiteFlashTimer -= Time.deltaTime;
-                if (whiteFlashTimer <= 0f && State != EnemyState.WindingUp && bodyRenderer != null)
+                if (whiteFlashTimer <= 0f && State != EnemyState.WindingUp)
                 {
-                    bodyRenderer.material.color = baseBodyColor;
+                    if (animatorRig != null) animatorRig.RestoreBaseColors();
+                    else if (bodyRenderer != null) bodyRenderer.material.color = baseBodyColor;
                 }
             }
 
@@ -311,14 +328,20 @@ namespace IronKnuckle
 
         private void UpdateWindUpVisual(float progress)
         {
-            // Flash bright red and pulse scale during wind-up (Card 5)
+            // Flash bright red and raise arm high during wind-up (Card 5)
             bool redPulse = Mathf.Sin(progress * Mathf.PI * 6f) >= -0.2f;
-            if (bodyRenderer != null)
+            Color windColor = redPulse ? new Color(1f, 0.16f, 0.16f) : Color.Lerp(baseBodyColor, Color.red, 0.65f);
+            if (animatorRig != null)
             {
-                bodyRenderer.material.color = redPulse ? new Color(1f, 0.15f, 0.15f) : Color.Lerp(baseBodyColor, Color.red, 0.65f);
+                animatorRig.FlashTint(windColor);
+                animatorRig.SetWindUpState(true, progress);
+            }
+            else if (bodyRenderer != null)
+            {
+                bodyRenderer.material.color = windColor;
             }
 
-            if (visualRoot != null)
+            if (visualRoot != null && animatorRig == null)
             {
                 float swell = 1f + 0.14f * progress;
                 visualRoot.localScale = new Vector3(swell, 1f - 0.08f * progress, swell);
@@ -330,17 +353,33 @@ namespace IronKnuckle
         private void CompleteWindUpAttack(PlayerHealth player)
         {
             SetTelegraphVisible(false, 0f);
-            if (bodyRenderer != null) bodyRenderer.material.color = baseBodyColor;
-            if (visualRoot != null) visualRoot.localScale = new Vector3(1.18f, 0.9f, 1.25f);
+            if (animatorRig != null)
+            {
+                animatorRig.SetWindUpState(false, 0f);
+                animatorRig.RestoreBaseColors();
+                animatorRig.TriggerPunch(BoxingStance.Hook, false);
+            }
+            else
+            {
+                if (bodyRenderer != null) bodyRenderer.material.color = baseBodyColor;
+                if (visualRoot != null) visualRoot.localScale = new Vector3(1.18f, 0.9f, 1.25f);
+            }
 
             BossDataSO bossData = data as BossDataSO;
             float hitRadius = data.hitRadius;
-            float dmg = data.attackDamage;
+            float dmg = data.attackDamage * difficultyDmgMult;
 
             if (IsBoss && bossData != null)
             {
                 hitRadius = bossInGuardPhase ? bossData.guardSlamRadius : data.hitRadius;
-                dmg = bossInGuardPhase ? bossData.guardSlamDamage : bossData.rushDamage;
+                dmg = (bossInGuardPhase ? bossData.guardSlamDamage : bossData.rushDamage) * difficultyDmgMult;
+            }
+
+            if (isFastDasher)
+            {
+                // Fast Knife Thug lunges slightly forward on strike!
+                Vector3 lunge = transform.forward * 0.9f;
+                rb.MovePosition(rb.position + lunge);
             }
 
             FxSpawner.Burst(transform.position + transform.forward * 1.1f + Vector3.up * 1.0f, new Color(1f, 0.25f, 0.2f), 14);
@@ -415,6 +454,7 @@ namespace IronKnuckle
         public HitResult ReceiveHit(HitInfo hit)
         {
             if (IsDead) return HitResult.None;
+            lastHitDirection = hit.direction;
 
             if (State == EnemyState.Sleeping) WakeUp(true);
 
@@ -458,6 +498,11 @@ namespace IronKnuckle
             if (State == EnemyState.WindingUp && hit.interruptsWindUp && !IsArmored)
             {
                 SetTelegraphVisible(false, 0f);
+                if (animatorRig != null)
+                {
+                    animatorRig.SetWindUpState(false, 0f);
+                    animatorRig.RestoreBaseColors();
+                }
                 State = EnemyState.Staggered;
                 stateTimer = data.staggerTime;
                 attackCooldownTimer = data.attackCooldown * 0.7f;
@@ -505,8 +550,13 @@ namespace IronKnuckle
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
             UpdateHpBar();
 
-            // White hit flash
-            if (bodyRenderer != null)
+            // White hit flash across whole character
+            if (animatorRig != null)
+            {
+                animatorRig.FlashTint(Color.white);
+                whiteFlashTimer = 0.09f;
+            }
+            else if (bodyRenderer != null)
             {
                 bodyRenderer.material.color = Color.white;
                 whiteFlashTimer = 0.09f;
@@ -570,7 +620,13 @@ namespace IronKnuckle
             SetTelegraphVisible(false, 0f);
             if (hpBarRoot != null) hpBarRoot.SetActive(false);
 
-            FxSpawner.Burst(transform.position + Vector3.up * 1.0f, baseBodyColor, 28);
+            // Tumble-back KO body just like Walkers Attack!
+            if (animatorRig != null)
+            {
+                animatorRig.SpawnKnockoutTumble(lastHitDirection);
+            }
+
+            FxSpawner.Burst(transform.position + Vector3.up * 1.0f, baseBodyColor, 24);
             SfxPlayer.Play(SfxType.EnemyKO);
 
             // Spawn Cash Drops (Card 6)

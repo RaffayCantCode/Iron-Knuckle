@@ -1,4 +1,5 @@
 ﻿#pragma warning disable CS0649
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -6,105 +7,40 @@ using UnityEngine.UI;
 namespace IronKnuckle
 {
     /// <summary>
-    /// In-run Kill-Milestone Upgrade popup (Mechanic Card 7). Pauses gameplay and offers
-    /// 3 boxing perks (Heavy Gloves, Adrenaline Rush, Iron Chin) every N kills.
-    /// Self-heals/binds UI references at runtime so it always displays even if the scene
-    /// was saved before Play mode.
+    /// Mobile Portrait In-Run Kill-Milestone Upgrade popup (Mechanic Card 7) using TextMeshProUGUI.
+    /// Pauses gameplay every 4 kills and lets the player pick 1 of 3 vertical stacked boxing perks.
     /// </summary>
     public class UpgradePanel : MonoBehaviour
     {
         [SerializeField] private GameObject rootPanel;
         [SerializeField] private Button[] cardButtons;
         [SerializeField] private Image[] cardHeaders;
-        [SerializeField] private Text[] cardTitles;
-        [SerializeField] private Text[] cardDescriptions;
-        [SerializeField] private Text[] cardLevelLabels;
+        [SerializeField] private UILabel[] cardTitles;
+        [SerializeField] private UILabel[] cardDescriptions;
+        [SerializeField] private UILabel[] cardLevelLabels;
 
         private UpgradeSO[] currentOptions;
         private GameManager manager;
-        private CanvasGroup canvasGroup;
         private float popInTimer;
 
         private void Awake()
         {
-            EnsureBindings();
-            if (rootPanel != null && Application.isPlaying && (GameManager.Instance == null || GameManager.Instance.State != GameState.ChoosingUpgrade))
+            if (rootPanel == null) rootPanel = gameObject;
+            if (Application.isPlaying && (GameManager.Instance == null || GameManager.Instance.State != GameState.ChoosingUpgrade))
             {
                 rootPanel.SetActive(false);
             }
         }
 
-        private void EnsureBindings()
-        {
-            if (rootPanel == null) rootPanel = gameObject;
-
-            canvasGroup = rootPanel.GetComponent<CanvasGroup>();
-            if (canvasGroup == null) canvasGroup = rootPanel.AddComponent<CanvasGroup>();
-
-            Image rootBg = rootPanel.GetComponent<Image>();
-            if (rootBg != null && rootBg.sprite == null)
-            {
-                rootBg.sprite = ProceduralUISprites.WhiteSprite;
-            }
-
-            if (cardButtons == null || cardButtons.Length < 3 || cardButtons[0] == null)
-            {
-                cardButtons = new Button[3];
-                cardHeaders = new Image[3];
-                cardTitles = new Text[3];
-                cardDescriptions = new Text[3];
-                cardLevelLabels = new Text[3];
-
-                for (int i = 0; i < 3; i++)
-                {
-                    Transform card = rootPanel.transform.Find("PerkCard_" + i);
-                    if (card == null) continue;
-
-                    cardButtons[i] = card.GetComponent<Button>();
-                    Image cardImg = card.GetComponent<Image>();
-                    if (cardImg != null)
-                    {
-                        cardImg.sprite = ProceduralUISprites.RoundedCard;
-                        cardImg.type = Image.Type.Sliced;
-                    }
-
-                    Transform topBand = card.Find("TopBand");
-                    if (topBand != null)
-                    {
-                        cardHeaders[i] = topBand.GetComponent<Image>();
-                        if (cardHeaders[i] != null)
-                        {
-                            cardHeaders[i].sprite = ProceduralUISprites.RoundedButton;
-                            cardHeaders[i].type = Image.Type.Sliced;
-                        }
-                        Transform titleTr = topBand.Find("Title");
-                        if (titleTr != null) cardTitles[i] = titleTr.GetComponent<Text>();
-                    }
-
-                    Transform rankTr = card.Find("Rank");
-                    if (rankTr != null) cardLevelLabels[i] = rankTr.GetComponent<Text>();
-
-                    Transform descTr = card.Find("Desc");
-                    if (descTr != null) cardDescriptions[i] = descTr.GetComponent<Text>();
-                }
-            }
-        }
-
         public void Show(UpgradeSO[] options, GameManager gm)
         {
-            EnsureBindings();
+            if (rootPanel == null) rootPanel = gameObject;
             manager = gm;
             currentOptions = options;
 
             rootPanel.SetActive(true);
-            rootPanel.transform.SetAsLastSibling(); // guarantee on top of all HUD elements
+            rootPanel.transform.SetAsLastSibling();
             popInTimer = 0f;
-            if (canvasGroup != null)
-            {
-                canvasGroup.alpha = 1f;
-                canvasGroup.interactable = true;
-                canvasGroup.blocksRaycasts = true;
-            }
 
             int count = Mathf.Min(cardButtons != null ? cardButtons.Length : 0, options != null ? options.Length : 0);
             for (int i = 0; i < count; i++)
@@ -124,7 +60,7 @@ namespace IronKnuckle
                     cardDescriptions[i].text = up.description;
 
                 if (cardLevelLabels != null && i < cardLevelLabels.Length && cardLevelLabels[i] != null)
-                    cardLevelLabels[i].text = $"RANK {nextLvl}  ·  PRESS [{i + 1}] OR CLICK";
+                    cardLevelLabels[i].text = $"RANK {nextLvl}  -  TAP OR PRESS [{i + 1}]";
 
                 if (cardButtons[i] != null)
                 {
@@ -136,7 +72,6 @@ namespace IronKnuckle
 
         public void Hide()
         {
-            EnsureBindings();
             if (rootPanel != null) rootPanel.SetActive(false);
         }
 
@@ -145,12 +80,11 @@ namespace IronKnuckle
             if (rootPanel == null || !rootPanel.activeSelf || manager == null) return;
             if (manager.State != GameState.ChoosingUpgrade) return;
 
-            // Smooth pop-in card scale animation using unscaledDeltaTime while paused
             if (popInTimer < 0.22f)
             {
                 popInTimer += Time.unscaledDeltaTime;
                 float t = Mathf.Clamp01(popInTimer / 0.22f);
-                float s = Mathf.Lerp(0.86f, 1f, 1f - Mathf.Pow(1f - t, 3f));
+                float s = Mathf.Lerp(0.88f, 1f, 1f - Mathf.Pow(1f - t, 3f));
                 if (cardButtons != null)
                 {
                     for (int i = 0; i < cardButtons.Length; i++)

@@ -12,6 +12,7 @@ namespace IronKnuckle
         [SerializeField] private PlayerStatsSO stats;
         [SerializeField] private Renderer bodyRenderer;
         [SerializeField] private GameObject shieldVisual;
+        [SerializeField] private CharacterAnimatorRig animatorRig;
 
         [Header("Hit Flash Feedback")]
         [SerializeField] private Color hurtFlashColor = new Color(1f, 0.2f, 0.2f);
@@ -29,7 +30,9 @@ namespace IronKnuckle
 
         private void Awake()
         {
-            MaxHealth = stats != null ? stats.maxHealth : 100f;
+            float baseHp = stats != null ? stats.maxHealth : 100f;
+            int hpUpgradeLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.MaxHealth);
+            MaxHealth = baseHp + hpUpgradeLv * 25f;
             CurrentHealth = MaxHealth;
             if (bodyRenderer != null && bodyRenderer.material != null)
             {
@@ -38,15 +41,33 @@ namespace IronKnuckle
             if (shieldVisual != null) shieldVisual.SetActive(false);
         }
 
+        public void RespawnAtCheckpoint(Vector3 pos)
+        {
+            IsDead = false;
+            CurrentHealth = MaxHealth;
+            invulnTimer = 1.2f;
+            Rigidbody rb = GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.position = pos;
+            }
+            transform.position = pos;
+            if (bodyRenderer != null) bodyRenderer.material.color = defaultBodyColor;
+            FloatingText.Spawn(pos + Vector3.up * 2.2f, "BACK IN THE FIGHT!", new Color(0.25f, 1f, 0.55f), 1.3f);
+            FxSpawner.Burst(pos + Vector3.up * 1.0f, new Color(0.25f, 1f, 0.55f), 28);
+        }
+
         private void Update()
         {
             if (invulnTimer > 0f) invulnTimer -= Time.deltaTime;
             if (flashTimer > 0f)
             {
                 flashTimer -= Time.deltaTime;
-                if (flashTimer <= 0f && bodyRenderer != null)
+                if (flashTimer <= 0f)
                 {
-                    bodyRenderer.material.color = defaultBodyColor;
+                    if (animatorRig != null) animatorRig.RestoreBaseColors();
+                    else if (bodyRenderer != null) bodyRenderer.material.color = defaultBodyColor;
                 }
             }
         }
@@ -69,12 +90,18 @@ namespace IronKnuckle
             }
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
+            if (GameManager.Instance != null) GameManager.Instance.ResetCombo();
             FloatingText.Spawn(transform.position + Vector3.up * 2.0f, "-" + Mathf.RoundToInt(amount), new Color(1f, 0.25f, 0.25f), 1.15f);
             FxSpawner.Burst(transform.position + Vector3.up * 1.0f, hurtFlashColor, 14);
             SfxPlayer.Play(SfxType.PlayerHit);
             CameraFollow.Shake(0.22f, 0.22f);
 
-            if (bodyRenderer != null)
+            if (animatorRig != null)
+            {
+                animatorRig.FlashTint(hurtFlashColor);
+                flashTimer = hurtFlashDuration;
+            }
+            else if (bodyRenderer != null)
             {
                 bodyRenderer.material.color = hurtFlashColor;
                 flashTimer = hurtFlashDuration;

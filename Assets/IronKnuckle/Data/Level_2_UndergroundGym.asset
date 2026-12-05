@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9e3ec40f317f9a943a1fa00e879f03fc, type: 3}
+  m_Name: Level_2_UndergroundGym
+  m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.LevelDefinitionSO
+  levelNumber: 2
+  chapterName: Underground Gym
+  bossName: Twin Blades
+  subtitle: '5-ZONE TURF: Fast Knife Thugs & 3 Wave Doors! Upgrade Gloves & HP in
+    Fight Shop!'
+  theme: 1
+  enemyHpMultiplier: 1.55
+  enemyDamageMultiplier: 1.35
+  clearBonusCash: 120
+  recommendedPowerLevel: 1
+  targetTimeSeconds: 180
+  targetHealthPercent: 0.6
+  targetInterrupts: 5
+  floorColor: {r: 0.2, g: 0.16, b: 0.16, a: 1}
+  arenaFloorColor: {r: 0.28, g: 0.18, b: 0.18, a: 1}
+  wallColor: {r: 0.34, g: 0.2, b: 0.2, a: 1}
+  trimColor: {r: 0.48, g: 0.5, b: 0.56, a: 1}
+  propColor: {r: 0.55, g: 0.2, b: 0.18, a: 1}
+  accentNeonColor: {r: 1, g: 0.52, b: 0.14, a: 1}
+  cameraBgColor: {r: 0.06, g: 0.07, b: 0.1, a: 1}

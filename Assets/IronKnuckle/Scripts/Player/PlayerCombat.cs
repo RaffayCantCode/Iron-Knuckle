@@ -21,6 +21,9 @@ namespace IronKnuckle
         [SerializeField] private Renderer leftGloveRenderer;
         [SerializeField] private Renderer rightGloveRenderer;
         [SerializeField] private TrailRenderer punchTrail;
+        [SerializeField] private GameObject evolutionTier2Visual;
+        [SerializeField] private GameObject evolutionTier3Aura;
+        [SerializeField] private CharacterAnimatorRig animatorRig;
 
         public BoxingStance CurrentStance { get; private set; } = BoxingStance.Jab;
         public float CooldownRemaining { get; private set; }
@@ -41,7 +44,22 @@ namespace IronKnuckle
         {
             if (leftGlove != null) leftGloveHome = leftGlove.localPosition;
             if (rightGlove != null) rightGloveHome = rightGlove.localPosition;
+
+            // Apply permanent Shop Punch Power upgrade & visible Boxer Evolution tier!
+            int powerLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.PunchPower);
+            DamageMultiplier = 1f + powerLv * 0.20f;
+            ApplyEvolutionVisuals();
             ApplyStanceColors();
+        }
+
+        public void ApplyEvolutionVisuals()
+        {
+            int tier = SaveManager.GetBoxerEvolutionTier();
+            float gloveScale = tier == 2 ? 1.38f : (tier == 1 ? 1.18f : 1.0f);
+            if (leftGlove != null) leftGlove.localScale = new Vector3(0.38f, 0.38f, 0.45f) * gloveScale;
+            if (rightGlove != null) rightGlove.localScale = new Vector3(0.38f, 0.38f, 0.45f) * gloveScale;
+            if (evolutionTier2Visual != null) evolutionTier2Visual.SetActive(tier >= 1);
+            if (evolutionTier3Aura != null) evolutionTier3Aura.SetActive(tier >= 2);
         }
 
         private void Update()
@@ -210,6 +228,7 @@ namespace IronKnuckle
 
             if (combinedResult != HitResult.None)
             {
+                if (GameManager.Instance != null) GameManager.Instance.RegisterComboHit(targets.Count);
                 if (stance.cameraShake > 0f) CameraFollow.Shake(stance.cameraShake, 0.14f);
                 if (stance.hitStop > 0f && GameManager.Instance != null) GameManager.Instance.HitStop(stance.hitStop);
             }
@@ -218,6 +237,7 @@ namespace IronKnuckle
         private IEnumerator AnimatePunchRoutine(BoxingStance stance, Color color)
         {
             nextLeftHand = !nextLeftHand;
+            if (animatorRig != null) animatorRig.TriggerPunch(stance, nextLeftHand);
             Transform glove = (stance == BoxingStance.Uppercut) ? rightGlove : (nextLeftHand ? leftGlove : rightGlove);
             Vector3 home = (glove == leftGlove) ? leftGloveHome : rightGloveHome;
 
@@ -241,7 +261,7 @@ namespace IronKnuckle
                 float t = Mathf.Clamp01(elapsed / duration);
                 float curve = Mathf.Sin(t * Mathf.PI);
 
-                if (glove != null)
+                if (glove != null && animatorRig == null)
                 {
                     if (stance == BoxingStance.Hook)
                     {
@@ -259,7 +279,7 @@ namespace IronKnuckle
                     }
                 }
 
-                if (visualRoot != null)
+                if (visualRoot != null && animatorRig == null)
                 {
                     visualRoot.localScale = new Vector3(1f - 0.06f * curve, 1f + 0.08f * curve, 1f + 0.1f * curve);
                 }
@@ -267,9 +287,12 @@ namespace IronKnuckle
                 yield return null;
             }
 
-            if (leftGlove != null) leftGlove.localPosition = leftGloveHome;
-            if (rightGlove != null) rightGlove.localPosition = rightGloveHome;
-            if (visualRoot != null) visualRoot.localScale = Vector3.one;
+            if (animatorRig == null)
+            {
+                if (leftGlove != null) leftGlove.localPosition = leftGloveHome;
+                if (rightGlove != null) rightGlove.localPosition = rightGloveHome;
+                if (visualRoot != null) visualRoot.localScale = Vector3.one;
+            }
             if (punchTrail != null) punchTrail.emitting = false;
         }
 

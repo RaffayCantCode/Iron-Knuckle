@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ae1f5ba0d9cd654c84fa216cc571e17, type: 3}
+  m_Name: MetaUpgrade_CashMagnet
+  m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.MetaUpgradeSO
+  upgradeId: cash_magnet
+  upgradeName: Debt Magnet (Cash +)
+  description: Permanent +20% Cash earned & wider loot magnet pull.
+  type: 3
+  accentColor: {r: 0.96, g: 0.78, b: 0.15, a: 1}
+  baseCost: 75
+  costGrowth: 1.5
+  maxLevel: 10
+  valuePerLevel: 0.2
+  valueSuffix: '%'
+  displayAsPercent: 1

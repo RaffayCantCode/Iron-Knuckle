@@ -6,12 +6,16 @@ namespace IronKnuckle
     public enum LootType { Cash, CornermansSponge }
 
     /// <summary>
-    /// Magnetic cash bundle or Cornerman's Sponge heal pickup (Mechanic Card 6).
-    /// Bobs and rotates on the ground, then flies smoothly into the player when
-    /// they walk within magnetRadius.
+    /// Object-Pooled Magnetic Cash bundle & Cornerman's Sponge heal pickup
+    /// (Mechanic Card 6 & Assignment 4 Requirement 7 Object Pooling).
+    /// Magnet radius & cash multiplier scale with the player's permanent Shop Cash Magnet upgrade!
     /// </summary>
     public class LootPickup : MonoBehaviour
     {
+        private static ObjectPool<LootPickup> cashPool;
+        private static Transform cashPoolRoot;
+        private static Material sharedCashMaterial;
+
         [Header("Type & Value")]
         [SerializeField] private LootType lootType = LootType.Cash;
         [SerializeField] private int cashValue = 15;
@@ -20,14 +24,21 @@ namespace IronKnuckle
 
         [Header("Magnet & Motion (Card 6)")]
         [SerializeField] private float magnetRadius = 3.5f;
-        [SerializeField] private float magnetSpeed = 13f;
+        [SerializeField] private float magnetSpeed = 14f;
         [SerializeField] private float pickupDistance = 0.65f;
-        [SerializeField] private float spinSpeed = 110f;
+        [SerializeField] private float spinSpeed = 115f;
         [SerializeField] private float bobHeight = 0.14f;
 
         private Vector3 startPos;
         private float bobOffset;
         private bool magnetized;
+        private bool isPooledCash;
+
+        public static void ResetPool()
+        {
+            cashPool = null;
+            cashPoolRoot = null;
+        }
 
         private void Awake()
         {
@@ -41,6 +52,16 @@ namespace IronKnuckle
             cashValue = amount;
         }
 
+        private void ResetForSpawn(Vector3 pos, int amount)
+        {
+            transform.position = pos;
+            startPos = pos;
+            bobOffset = Random.Range(0f, Mathf.PI * 2f);
+            magnetized = false;
+            lootType = LootType.Cash;
+            cashValue = amount;
+        }
+
         private void Update()
         {
             if (!GameManager.IsPlaying) return;
@@ -50,10 +71,14 @@ namespace IronKnuckle
             PlayerHealth player = GameManager.Instance != null ? GameManager.Instance.Player : null;
             if (player == null || player.IsDead) return;
 
+            // Shop Cash Magnet upgrade increases pickup reach!
+            int magnetLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.CashMagnet);
+            float effectiveRadius = magnetRadius + magnetLv * 0.6f;
+
             Vector3 targetPos = player.transform.position + Vector3.up * 0.85f;
             float dist = Vector3.Distance(transform.position, targetPos);
 
-            if (dist <= magnetRadius)
+            if (dist <= effectiveRadius)
             {
                 magnetized = true;
             }
@@ -87,9 +112,11 @@ namespace IronKnuckle
         {
             if (lootType == LootType.Cash)
             {
-                if (GameManager.Instance != null) GameManager.Instance.AddCash(cashValue);
-                FloatingText.Spawn(player.transform.position + Vector3.up * 2.0f, "+$" + cashValue, new Color(1f, 0.9f, 0.2f), 1.05f);
-                FxSpawner.Burst(transform.position, new Color(1f, 0.85f, 0.15f), 12);
+                int magnetLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.CashMagnet);
+                int finalCash = Mathf.RoundToInt(cashValue * (1f + magnetLv * 0.20f));
+                if (GameManager.Instance != null) GameManager.Instance.AddCash(finalCash);
+                FloatingText.Spawn(player.transform.position + Vector3.up * 2.0f, "+$" + finalCash, new Color(1f, 0.9f, 0.2f), 1.05f);
+                FxSpawner.Burst(transform.position, new Color(1f, 0.85f, 0.15f), 10);
                 SfxPlayer.Play(SfxType.CashPickup);
             }
             else
@@ -98,24 +125,48 @@ namespace IronKnuckle
                 SfxPlayer.Play(SfxType.HealPickup);
             }
 
-            Destroy(gameObject);
+            if (isPooledCash && cashPool != null)
+            {
+                cashPool.Release(this);
+            }
+            else
+            {
+                gameObject.SetActive(false);
+            }
         }
 
-        /// <summary>Fallback runtime builder if a cash prefab isn't assigned.</summary>
+        /// <summary>Spawns a pooled gold cash bundle (zero GC allocation after prewarm).</summary>
         public static LootPickup SpawnRuntimeCash(Vector3 position, int amount)
         {
+            if (cashPoolRoot == null)
+            {
+                GameObject rootObj = new GameObject("Pool_CashPickups");
+                cashPoolRoot = rootObj.transform;
+                Shader sh = Shader.Find("Universal Render Pipeline/Lit");
+                if (sh == null) sh = Shader.Find("Standard");
+                sharedCashMaterial = new Material(sh);
+                sharedCashMaterial.color = new Color(1f, 0.85f, 0.15f);
+                cashPool = new ObjectPool<LootPickup>(CreatePooledCash, cashPoolRoot, 24);
+            }
+
+            LootPickup pickup = cashPool.Get();
+            pickup.ResetForSpawn(position, amount);
+            return pickup;
+        }
+
+        private static LootPickup CreatePooledCash()
+        {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = "CashDrop";
-            go.transform.position = position;
+            go.name = "CashDrop_Pooled";
             go.transform.localScale = new Vector3(0.45f, 0.22f, 0.28f);
             Collider col = go.GetComponent<Collider>();
             if (col != null) col.isTrigger = true;
 
             Renderer rend = go.GetComponent<Renderer>();
-            if (rend != null) rend.material.color = new Color(1f, 0.85f, 0.15f);
+            if (rend != null) rend.sharedMaterial = sharedCashMaterial;
 
             LootPickup pickup = go.AddComponent<LootPickup>();
-            pickup.ConfigureCash(amount);
+            pickup.isPooledCash = true;
             return pickup;
         }
     }

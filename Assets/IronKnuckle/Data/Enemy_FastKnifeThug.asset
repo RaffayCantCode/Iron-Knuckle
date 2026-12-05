@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b1cc0b0a570d1c246a75d0d11eb1cfce, type: 3}
+  m_Name: Enemy_FastKnifeThug
+  m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.EnemyDataSO
+  displayName: Knife Thug
+  maxHealth: 32
+  startsArmored: 0
+  armoredDamageMultiplier: 0.2
+  knockbackMultiplier: 1
+  wakeRadius: 6.8
+  alertRadius: 4.5
+  moveSpeed: 4.6
+  turnSpeed: 540
+  repathInterval: 0.2
+  attackRange: 1.85
+  hitRadius: 2.35
+  windUpTime: 0.48
+  attackDamage: 15
+  attackCooldown: 1.1
+  recoverTime: 0.45
+  staggerTime: 0.8
+  guardBreakStaggerTime: 1.1
+  cashDropCount: 2
+  cashValue: 18
+  bodyColor: {r: 0.75, g: 0.32, b: 0.58, a: 1}

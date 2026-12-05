@@ -4,49 +4,43 @@ using UnityEngine;
 namespace IronKnuckle
 {
     /// <summary>
-    /// Lightweight procedural particle burst spawner for punch sparks, guard breaks,
-    /// blood/hit bursts, and movement dust so no external texture asset is needed.
+    /// Object-Pooled procedural particle burst spawner (Assignment 4 Requirement 7).
+    /// Reuses spark GameObjects and MaterialPropertyBlocks instead of calling Instantiate/Destroy,
+    /// keeping GC allocations near zero during intense corridor brawls.
     /// </summary>
     public class FxSpawner : MonoBehaviour
     {
+        private static ObjectPool<FxSpawner> pool;
+        private static Transform poolRoot;
+        private static Mesh sharedCubeMesh;
+        private static Material sharedMaterial;
+        private static MaterialPropertyBlock propBlock;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        private MeshRenderer meshRenderer;
         private Vector3 velocity;
         private float lifetime;
         private float elapsed;
         private Vector3 initialScale;
-        private static Mesh sharedCubeMesh;
-        private static Shader cachedShader;
+
+        public static void ResetPool()
+        {
+            pool = null;
+            poolRoot = null;
+        }
 
         public static void Burst(Vector3 position, Color color, int count = 12)
         {
-            EnsureResources();
+            EnsurePool();
             for (int i = 0; i < count; i++)
             {
-                GameObject p = new GameObject("FxSpark");
-                p.transform.position = position;
-                float size = Random.Range(0.09f, 0.22f);
-                p.transform.localScale = Vector3.one * size;
-                p.transform.rotation = Random.rotation;
-
-                MeshFilter mf = p.AddComponent<MeshFilter>();
-                mf.sharedMesh = sharedCubeMesh;
-
-                MeshRenderer mr = p.AddComponent<MeshRenderer>();
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                mr.receiveShadows = false;
-                Material mat = new Material(cachedShader);
-                mat.color = color;
-                mr.material = mat;
-
-                FxSpawner fx = p.AddComponent<FxSpawner>();
-                Vector3 dir = Random.onUnitSphere;
-                dir.y = Mathf.Abs(dir.y) * 0.85f + 0.25f;
-                fx.velocity = dir.normalized * Random.Range(2.2f, 6.8f);
-                fx.lifetime = Random.Range(0.22f, 0.45f);
-                fx.initialScale = p.transform.localScale;
+                FxSpawner fx = pool.Get();
+                fx.Activate(position, color);
             }
         }
 
-        private static void EnsureResources()
+        private static void EnsurePool()
         {
             if (sharedCubeMesh == null)
             {
@@ -54,10 +48,57 @@ namespace IronKnuckle
                 sharedCubeMesh = temp.GetComponent<MeshFilter>().sharedMesh;
                 Destroy(temp);
             }
-            if (cachedShader == null)
+            if (sharedMaterial == null)
             {
-                cachedShader = Shader.Find("Universal Render Pipeline/Lit");
-                if (cachedShader == null) cachedShader = Shader.Find("Standard");
+                Shader sh = Shader.Find("Universal Render Pipeline/Lit");
+                if (sh == null) sh = Shader.Find("Standard");
+                sharedMaterial = new Material(sh);
+            }
+            if (propBlock == null) propBlock = new MaterialPropertyBlock();
+
+            if (poolRoot == null)
+            {
+                GameObject rootObj = new GameObject("Pool_FxSparks");
+                poolRoot = rootObj.transform;
+                pool = new ObjectPool<FxSpawner>(CreateSpark, poolRoot, 60);
+            }
+        }
+
+        private static FxSpawner CreateSpark()
+        {
+            GameObject p = new GameObject("FxSpark");
+            MeshFilter mf = p.AddComponent<MeshFilter>();
+            mf.sharedMesh = sharedCubeMesh;
+
+            MeshRenderer mr = p.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.sharedMaterial = sharedMaterial;
+
+            FxSpawner fx = p.AddComponent<FxSpawner>();
+            fx.meshRenderer = mr;
+            return fx;
+        }
+
+        private void Activate(Vector3 position, Color color)
+        {
+            transform.position = position;
+            float size = Random.Range(0.09f, 0.22f);
+            initialScale = Vector3.one * size;
+            transform.localScale = initialScale;
+            transform.rotation = Random.rotation;
+
+            Vector3 dir = Random.onUnitSphere;
+            dir.y = Mathf.Abs(dir.y) * 0.85f + 0.25f;
+            velocity = dir.normalized * Random.Range(2.2f, 6.8f);
+            lifetime = Random.Range(0.22f, 0.45f);
+            elapsed = 0f;
+
+            if (meshRenderer != null)
+            {
+                propBlock.SetColor(BaseColorId, color);
+                propBlock.SetColor(ColorId, color);
+                meshRenderer.SetPropertyBlock(propBlock);
             }
         }
 
@@ -73,7 +114,8 @@ namespace IronKnuckle
 
             if (elapsed >= lifetime)
             {
-                Destroy(gameObject);
+                if (pool != null) pool.Release(this);
+                else gameObject.SetActive(false);
             }
         }
     }

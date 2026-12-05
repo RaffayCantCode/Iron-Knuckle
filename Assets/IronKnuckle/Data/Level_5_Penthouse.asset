@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9e3ec40f317f9a943a1fa00e879f03fc, type: 3}
+  m_Name: Level_5_Penthouse
+  m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.LevelDefinitionSO
+  levelNumber: 5
+  chapterName: Loan Shark Penthouse
+  bossName: Chairman Kang
+  subtitle: '7-ZONE FINALE: Kang''s Elite Guard & 4 Barracks Doors! Evolve to Champion
+    Gold (Lv 4+)!'
+  theme: 4
+  enemyHpMultiplier: 3.8
+  enemyDamageMultiplier: 2.5
+  clearBonusCash: 450
+  recommendedPowerLevel: 4
+  targetTimeSeconds: 300
+  targetHealthPercent: 0.45
+  targetInterrupts: 8
+  floorColor: {r: 0.16, g: 0.15, b: 0.13, a: 1}
+  arenaFloorColor: {r: 0.24, g: 0.21, b: 0.16, a: 1}
+  wallColor: {r: 0.22, g: 0.18, b: 0.14, a: 1}
+  trimColor: {r: 0.48, g: 0.5, b: 0.56, a: 1}
+  propColor: {r: 0.62, g: 0.48, b: 0.18, a: 1}
+  accentNeonColor: {r: 1, g: 0.85, b: 0.25, a: 1}
+  cameraBgColor: {r: 0.06, g: 0.07, b: 0.1, a: 1}
