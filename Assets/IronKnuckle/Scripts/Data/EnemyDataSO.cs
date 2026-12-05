@@ -49,8 +49,8 @@ namespace IronKnuckle
         public float guardBreakStaggerTime = 1.1f;
 
         [Header("Loot (Card 6)")]
-        public int cashDropCount = 2;
-        public int cashValue = 15;
+        public int cashDropCount = 1;
+        public int cashValue = 4;
 
         [Header("Look")]
         public Color bodyColor = new Color(0.45f, 0.5f, 0.4f);

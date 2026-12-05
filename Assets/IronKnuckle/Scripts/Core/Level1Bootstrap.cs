@@ -546,7 +546,7 @@ namespace IronKnuckle
 
                 string unlockMsg = (r == zones.Count - 1) ? "BOSS ARENA UNLOCKED!" : $"{zones[r + 1].zoneName.ToUpper()} UNLOCKED!";
                 RoomZoneGate gate = BuildRoomZoneGate(env, $"RoomGate_{r + 1}", new Vector3(gateCenterX, 0f, zEnd),
-                    gateWidth, new Color(0.95f, 0.26f, 0.24f), unlockMsg, 25 + def.levelNumber * 10, null, null);
+                    gateWidth, new Color(0.95f, 0.26f, 0.24f), unlockMsg, 5 + def.levelNumber * 2, null, null);
 
                 if (r > 0)
                 {
@@ -647,8 +647,8 @@ namespace IronKnuckle
             chapterBossData.displayName = def.bossName;
             chapterBossData.maxHealth = bossKnucklesData.maxHealth * def.enemyHpMultiplier;
             chapterBossData.wakeRadius = 8.2f;
-            chapterBossData.cashDropCount = 5 + def.levelNumber * 2;
-            chapterBossData.cashValue = 20 + def.levelNumber * 5;
+            chapterBossData.cashDropCount = 2 + def.levelNumber;
+            chapterBossData.cashValue = 5 + def.levelNumber * 2;
             chapterBossData.bodyColor = Color.Lerp(new Color(0.86f, 0.18f, 0.22f), def.accentNeonColor, 0.22f);
 
             EnemyController boss = SpawnEnemy(entities, $"Boss_{def.bossName}", chapterBossData,
@@ -1235,8 +1235,8 @@ namespace IronKnuckle
                 basicThugData.wakeRadius = 6.8f;
                 basicThugData.moveSpeed = 3.5f;
                 basicThugData.attackDamage = 12f;
-                basicThugData.cashDropCount = 2;
-                basicThugData.cashValue = 15;
+                basicThugData.cashDropCount = 1;
+                basicThugData.cashValue = 4;
                 basicThugData.bodyColor = new Color(0.92f, 0.44f, 0.16f);
             }
 
@@ -1249,8 +1249,8 @@ namespace IronKnuckle
                 fastKnifeThugData.moveSpeed = 4.6f;
                 fastKnifeThugData.windUpTime = 0.48f;
                 fastKnifeThugData.attackDamage = 15f;
-                fastKnifeThugData.cashDropCount = 2;
-                fastKnifeThugData.cashValue = 18;
+                fastKnifeThugData.cashDropCount = 1;
+                fastKnifeThugData.cashValue = 6;
                 fastKnifeThugData.bodyColor = new Color(0.84f, 0.22f, 0.62f);
             }
 
@@ -1263,8 +1263,8 @@ namespace IronKnuckle
                 armoredBouncerData.wakeRadius = 6.8f;
                 armoredBouncerData.moveSpeed = 2.6f;
                 armoredBouncerData.attackDamage = 18f;
-                armoredBouncerData.cashDropCount = 3;
-                armoredBouncerData.cashValue = 22;
+                armoredBouncerData.cashDropCount = 2;
+                armoredBouncerData.cashValue = 5;
                 armoredBouncerData.bodyColor = new Color(0.24f, 0.36f, 0.62f);
             }
 
@@ -1276,8 +1276,8 @@ namespace IronKnuckle
                 bossKnucklesData.wakeRadius = 8.2f;
                 bossKnucklesData.moveSpeed = 3.1f;
                 bossKnucklesData.attackDamage = 20f;
-                bossKnucklesData.cashDropCount = 6;
-                bossKnucklesData.cashValue = 25;
+                bossKnucklesData.cashDropCount = 3;
+                bossKnucklesData.cashValue = 7;
                 bossKnucklesData.bodyColor = new Color(0.86f, 0.18f, 0.22f);
             }
 
@@ -1321,19 +1321,19 @@ namespace IronKnuckle
             {
                 levelDefinitions = new LevelDefinitionSO[5];
                 levelDefinitions[0] = MakeLevelDef(1, "Back Alley", "Knuckles", "TUTORIAL: Clear the LOAN OFFICE Door Waves -> Unlock the Loading Dock -> Beat Knuckles!", LevelTheme.BackAlley,
-                    1.00f, 1.00f, 65, 0, 90f, 0.70f, 3,
+                    1.00f, 1.00f, 25, 0, 90f, 0.70f, 3,
                     new Color(0.92f, 0.76f, 0.68f), new Color(0.84f, 0.86f, 0.89f), new Color(0.95f, 0.85f, 0.56f), new Color(0.18f, 0.72f, 0.28f), new Color(0.2f, 0.85f, 1f));
                 levelDefinitions[1] = MakeLevelDef(2, "Underground Gym", "Twin Blades", "5-ZONE TURF: Fast Knife Thugs & 3 Wave Doors! Upgrade Gloves & HP in Fight Shop!", LevelTheme.UndergroundGym,
-                    1.55f, 1.35f, 120, 1, 180f, 0.60f, 5,
+                    1.55f, 1.35f, 45, 1, 180f, 0.60f, 5,
                     new Color(0.88f, 0.78f, 0.66f), new Color(0.76f, 0.86f, 0.94f), new Color(0.88f, 0.56f, 0.42f), new Color(0.86f, 0.22f, 0.22f), new Color(1f, 0.52f, 0.14f));
                 levelDefinitions[2] = MakeLevelDef(3, "Parking Garage", "Bulldozer", "5-ZONE TURF: Heavy Armored Bouncers & Oil Barrels! Brass Gloves (Lv 2+) strongly recommended!", LevelTheme.ParkingGarage,
-                    2.15f, 1.65f, 190, 2, 210f, 0.55f, 6,
+                    2.15f, 1.65f, 75, 2, 210f, 0.55f, 6,
                     new Color(0.82f, 0.84f, 0.86f), new Color(0.72f, 0.74f, 0.78f), new Color(0.94f, 0.80f, 0.36f), new Color(0.20f, 0.48f, 0.96f), new Color(1f, 0.82f, 0.15f));
                 levelDefinitions[3] = MakeLevelDef(4, "Nightclub VIP Hall", "The Twin Enforcers", "6-ZONE GAUNTLET: 4 Wave Doors & Elite Squads! Shop Lv 3+ Power & HP required to survive!", LevelTheme.NightclubVIP,
-                    2.90f, 2.05f, 280, 3, 250f, 0.50f, 7,
+                    2.90f, 2.05f, 110, 3, 250f, 0.50f, 7,
                     new Color(0.68f, 0.62f, 0.82f), new Color(0.58f, 0.52f, 0.74f), new Color(0.74f, 0.42f, 0.78f), new Color(0.82f, 0.22f, 0.52f), new Color(0.92f, 0.24f, 0.88f));
                 levelDefinitions[4] = MakeLevelDef(5, "Loan Shark Penthouse", "Chairman Kang", "7-ZONE FINALE: Kang's Elite Guard & 4 Barracks Doors! Evolve to Champion Gold (Lv 4+)!", LevelTheme.LoanSharkPenthouse,
-                    3.80f, 2.50f, 450, 4, 300f, 0.45f, 8,
+                    3.80f, 2.50f, 160, 4, 300f, 0.45f, 8,
                     new Color(0.94f, 0.91f, 0.84f), new Color(0.85f, 0.81f, 0.72f), new Color(0.88f, 0.76f, 0.48f), new Color(0.78f, 0.18f, 0.22f), new Color(1f, 0.85f, 0.25f));
             }
         }

@@ -14,7 +14,7 @@ namespace IronKnuckle
     public class RoomZoneGate : MonoBehaviour
     {
         [SerializeField] private string unlockLabel = "NEXT ZONE UNLOCKED!";
-        [SerializeField] private int roomClearBonusCash = 30;
+        [SerializeField] private int roomClearBonusCash = 10;
         [SerializeField] private Transform gateBarsVisual;
         [SerializeField] private Renderer[] gateRenderers;
         [SerializeField] private Collider blockingCollider;

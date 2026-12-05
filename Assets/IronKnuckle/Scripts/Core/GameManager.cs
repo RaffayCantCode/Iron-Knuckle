@@ -591,8 +591,8 @@ namespace IronKnuckle
         {
             if (AdRewardClaimedForRun) return 0;
             AdRewardClaimedForRun = true;
-            int bonus = Mathf.Max(25, LastRunResult.totalEarned);
-            SaveManager.AddBankCash(bonus);
+            int bonus = LastRunResult.totalEarned > 0 ? LastRunResult.totalEarned : 0;
+            if (bonus > 0) SaveManager.AddBankCash(bonus);
             SfxPlayer.Play(SfxType.AdReward);
             return bonus;
         }

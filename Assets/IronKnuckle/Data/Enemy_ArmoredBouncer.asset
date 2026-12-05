@@ -30,6 +30,6 @@ MonoBehaviour:
   recoverTime: 0.45
   staggerTime: 0.8
   guardBreakStaggerTime: 1.1
-  cashDropCount: 3
-  cashValue: 20
+  cashDropCount: 2
+  cashValue: 5
   bodyColor: {r: 0.28, g: 0.36, b: 0.55, a: 1}

@@ -20,7 +20,7 @@ MonoBehaviour:
   theme: 1
   enemyHpMultiplier: 1.55
   enemyDamageMultiplier: 1.35
-  clearBonusCash: 120
+  clearBonusCash: 45
   recommendedPowerLevel: 1
   targetTimeSeconds: 180
   targetHealthPercent: 0.6

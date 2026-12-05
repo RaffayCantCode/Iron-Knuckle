@@ -630,8 +630,8 @@ namespace IronKnuckle
             SfxPlayer.Play(SfxType.EnemyKO);
 
             // Spawn Cash Drops (Card 6)
-            int count = data != null ? data.cashDropCount : 2;
-            int val = data != null ? data.cashValue : 15;
+            int count = data != null ? data.cashDropCount : 1;
+            int val = data != null ? data.cashValue : 4;
             for (int i = 0; i < count; i++)
             {
                 Vector2 offset2D = Random.insideUnitCircle * 0.85f;
