@@ -19,13 +19,13 @@ MonoBehaviour:
   hurtInvulnerability: 0.15
   punchRange: 1.85
   hookExtraReach: 0.5
-  stanceSwitchCooldown: 5
+  stanceSwitchCooldown: 2
   jab:
     displayName: JAB
-    damage: 10
-    attackRate: 2.5
-    knockbackSpeed: 2.5
-    knockbackDuration: 0.12
+    damage: 11
+    attackRate: 2.35
+    knockbackSpeed: 2
+    knockbackDuration: 0.1
     hitAngle: 0
     maxTargets: 1
     interruptsWindUp: 1
@@ -36,31 +36,31 @@ MonoBehaviour:
     color: {r: 0.2, g: 0.9, b: 1, a: 1}
   hook:
     displayName: HOOK
-    damage: 14
-    attackRate: 1.4
-    knockbackSpeed: 4
-    knockbackDuration: 0.18
-    hitAngle: 120
+    damage: 13
+    attackRate: 1.35
+    knockbackSpeed: 5.5
+    knockbackDuration: 0.2
+    hitAngle: 165
     maxTargets: 5
     interruptsWindUp: 0
     breaksArmor: 0
-    causesWallSlam: 0
+    causesWallSlam: 1
     hitStop: 0.04
-    cameraShake: 0.12
+    cameraShake: 0.13
     color: {r: 1, g: 0.55, b: 0.1, a: 1}
   uppercut:
     displayName: UPPERCUT
-    damage: 22
-    attackRate: 0.9
-    knockbackSpeed: 11
-    knockbackDuration: 0.45
+    damage: 16
+    attackRate: 0.68
+    knockbackSpeed: 9.5
+    knockbackDuration: 0.36
     hitAngle: 0
     maxTargets: 1
     interruptsWindUp: 0
     breaksArmor: 1
     causesWallSlam: 1
-    hitStop: 0.08
-    cameraShake: 0.3
+    hitStop: 0.07
+    cameraShake: 0.24
     color: {r: 1, g: 0.85, b: 0.15, a: 1}
-  wallSlamBonusDamage: 15
+  wallSlamBonusDamage: 10
   wallSlamMinSpeed: 4

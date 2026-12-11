@@ -28,6 +28,11 @@ namespace IronKnuckle
             public string buildingSign;
             public int staticEnemyCount;
             public List<int[]> doorWaves; // 0 = Street Thug, 1 = Fast Knife Thug, 2 = Armored Bouncer
+            // Non-linear branching Side-Wing Room + Keycard Backtracking!
+            public bool hasSideWing;
+            public bool sideWingOnRight;
+            public string sideWingName;
+            public int[] sideWingEnemies;
         }
 
         [Header("Player & Enemy Data Assets")]
@@ -37,10 +42,14 @@ namespace IronKnuckle
         public EnemyDataSO armoredBouncerData;
         public BossDataSO bossKnucklesData;
 
-        [Header("In-Run Perk Assets (Every 4 Kills)")]
+        [Header("In-Run Perk Assets (Randomly Drafted 3 of 7 Every Milestone)")]
         public UpgradeSO heavyGlovesUpgrade;
         public UpgradeSO adrenalineRushUpgrade;
         public UpgradeSO ironChinUpgrade;
+        public UpgradeSO vampireKnucklesUpgrade;
+        public UpgradeSO thunderFistsUpgrade;
+        public UpgradeSO critKnucklesUpgrade;
+        public UpgradeSO cashSurgeUpgrade;
 
         [Header("Meta Shop Upgrade Assets (Permanent Progression)")]
         public MetaUpgradeSO[] metaUpgrades;
@@ -123,7 +132,16 @@ namespace IronKnuckle
                 builtUI.hud,
                 builtUI.upgradePanel,
                 builtUI.endPanel,
-                new UpgradeSO[] { heavyGlovesUpgrade, adrenalineRushUpgrade, ironChinUpgrade });
+                new UpgradeSO[]
+                {
+                    heavyGlovesUpgrade,
+                    adrenalineRushUpgrade,
+                    ironChinUpgrade,
+                    vampireKnucklesUpgrade,
+                    thunderFistsUpgrade,
+                    critKnucklesUpgrade,
+                    cashSurgeUpgrade
+                });
 
             // Check which scene we started Play Mode in (MainMenu = 0, or direct Level1..5 scene!)
             SceneLevelMarker marker = Object.FindFirstObjectByType<SceneLevelMarker>();
@@ -139,40 +157,115 @@ namespace IronKnuckle
         }
 
         // ====================================================================
-        // LIVE 3D MAIN MENU BOXER SHOWCASE DIORAMA
+        // LIVE 3D MAIN MENU BOXING ARENA SHOWCASE DIORAMA (FULL RING + ROPES!)
         // ====================================================================
         private void BuildMainMenuShowcaseStage()
         {
             mainMenuShowcaseRoot = new GameObject("MainMenu_3DShowcase");
             mainMenuShowcaseRoot.transform.SetParent(persistentRoot.transform, false);
-            mainMenuShowcaseRoot.transform.position = new Vector3(0f, 0f, -100f);
+            Vector3 stageOrigin = new Vector3(0f, 0f, -100f);
+            mainMenuShowcaseRoot.transform.position = stageOrigin;
             Transform sRoot = mainMenuShowcaseRoot.transform;
 
-            // Bright stylized gym ring diorama floor
-            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            floor.name = "ShowcaseFloor";
-            floor.transform.SetParent(sRoot, false);
-            floor.transform.localPosition = new Vector3(0f, -0.25f, 0f);
-            floor.transform.localScale = new Vector3(14f, 0.5f, 14f);
-            DestroyCollider(floor);
-            floor.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(
-                new Color(0.82f, 0.85f, 0.90f), new Color(0.70f, 0.74f, 0.82f), 14f, 14f, 1.8f);
+            // Wide Gym Floor (fills 100% of both Portrait & 16:9 screens — zero awkward void!)
+            GameObject gymFloor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            gymFloor.name = "GymFloor_Wide";
+            gymFloor.transform.SetParent(sRoot, false);
+            gymFloor.transform.localPosition = new Vector3(0f, -0.55f, 0f);
+            gymFloor.transform.localScale = new Vector3(32f, 0.5f, 24f);
+            DestroyCollider(gymFloor);
+            gymFloor.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(
+                new Color(0.22f, 0.25f, 0.34f), new Color(0.18f, 0.20f, 0.28f), 32f, 24f, 2.0f);
 
-            // Stylized backdrop walls + props
-            StylizedProps.BuildStyledWall("ShowcaseBackWall", sRoot, new Vector3(0f, 1.6f, 4.8f), new Vector3(14f, 3.2f, 0.6f), new Color(0.95f, 0.84f, 0.54f), Color.white);
-            StylizedProps.BuildBoxingRingCornerPosts(sRoot, Vector3.zero, 3.6f);
-            StylizedProps.BuildPottedPlant(sRoot, new Vector3(-4.2f, 0f, 3.6f));
-            StylizedProps.BuildPottedPlant(sRoot, new Vector3(4.2f, 0f, 3.6f));
-            StylizedProps.BuildLockers(sRoot, new Vector3(-2.6f, 0f, 3.9f), 0f);
-            StylizedProps.BuildPunchingBag(sRoot, new Vector3(2.8f, 0f, 3.2f));
-            StylizedProps.BuildWhiteOvalZone("ShowcasePedestal", sRoot, Vector3.zero, 3.2f, 2.6f, new Color(0.32f, 0.94f, 1f));
+            // Elevated Championship Boxing Ring Mat (Royal Blue & Light Sky Checkered Canvas!)
+            GameObject ringMat = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            ringMat.name = "BoxingRing_Canvas";
+            ringMat.transform.SetParent(sRoot, false);
+            ringMat.transform.localPosition = new Vector3(0f, -0.15f, 0f);
+            ringMat.transform.localScale = new Vector3(7.4f, 0.30f, 7.4f);
+            DestroyCollider(ringMat);
+            ringMat.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(
+                new Color(0.84f, 0.90f, 0.98f), new Color(0.72f, 0.80f, 0.92f), 7.4f, 7.4f, 1.4f);
 
-            // Live 3D Articulated Boxer standing center-stage!
+            // Crimson & Gold Boxing Ring Apron Trim
+            GameObject apron = MakeBox("BoxingRing_Apron", sRoot, new Vector3(0f, -0.34f, 0f), new Vector3(7.8f, 0.26f, 7.8f), new Color(0.76f, 0.16f, 0.22f));
+            DestroyCollider(apron);
+            GameObject goldTrim = MakeBox("BoxingRing_GoldTrim", sRoot, new Vector3(0f, -0.18f, 0f), new Vector3(7.6f, 0.08f, 7.6f), new Color(0.98f, 0.78f, 0.16f));
+            DestroyCollider(goldTrim);
+
+            // 4 Boxing Ring Corner Posts (Red & Blue Corner Pads!) + 3 Tiers of Ropes
+            Vector3[] corners = {
+                new Vector3(-3.55f, 0f, -3.55f),
+                new Vector3( 3.55f, 0f, -3.55f),
+                new Vector3(-3.55f, 0f,  3.55f),
+                new Vector3( 3.55f, 0f,  3.55f)
+            };
+            Color[] postCols = {
+                new Color(0.16f, 0.56f, 0.96f),
+                new Color(0.94f, 0.22f, 0.26f),
+                new Color(0.94f, 0.22f, 0.26f),
+                new Color(0.16f, 0.56f, 0.96f)
+            };
+            for (int c = 0; c < 4; c++)
+            {
+                GameObject post = MakeBox("RingPost_" + c, sRoot, corners[c] + Vector3.up * 0.88f, new Vector3(0.32f, 1.76f, 0.32f), postCols[c]);
+                DestroyCollider(post);
+                GameObject cap = MakeBox("RingPostCap_" + c, sRoot, corners[c] + Vector3.up * 1.80f, new Vector3(0.38f, 0.12f, 0.38f), new Color(0.98f, 0.82f, 0.20f));
+                DestroyCollider(cap);
+            }
+
+            // 3 Ropes along Back, Left, and Right edges (leaving Front open so Boxer is crystal clear!)
+            float[] ropeHeights = { 0.55f, 1.00f, 1.45f };
+            Color[] ropeCols = { new Color(0.96f, 0.22f, 0.24f), Color.white, new Color(0.18f, 0.62f, 0.98f) };
+            for (int r = 0; r < 3; r++)
+            {
+                GameObject backRope = MakeBox("BackRope_" + r, sRoot, new Vector3(0f, ropeHeights[r], 3.55f), new Vector3(7.1f, 0.08f, 0.08f), ropeCols[r]);
+                DestroyCollider(backRope);
+                GameObject leftRope = MakeBox("LeftRope_" + r, sRoot, new Vector3(-3.55f, ropeHeights[r], 0f), new Vector3(0.08f, 0.08f, 7.1f), ropeCols[r]);
+                DestroyCollider(leftRope);
+                GameObject rightRope = MakeBox("RightRope_" + r, sRoot, new Vector3(3.55f, ropeHeights[r], 0f), new Vector3(0.08f, 0.08f, 7.1f), ropeCols[r]);
+                DestroyCollider(rightRope);
+            }
+
+            // Wide Dramatic Arena Backdrop Wall (Warm Slate-Navy + Golden Accent Trim — ZERO side voids!)
+            StylizedProps.BuildStyledWall("ShowcaseBackWall", sRoot, stageOrigin + new Vector3(0f, 2.4f, 6.4f),
+                new Vector3(32f, 5.4f, 0.6f), new Color(0.18f, 0.23f, 0.34f), new Color(0.96f, 0.76f, 0.18f));
+            // Decorative Vertical Gold Arena Pillars on Back Wall
+            for (int px = -9; px <= 9; px += 6)
+            {
+                GameObject pil = MakeBox("ArenaPillar_" + px, sRoot, new Vector3(px, 2.4f, 6.0f), new Vector3(0.55f, 5.2f, 0.55f), new Color(0.28f, 0.34f, 0.48f));
+                DestroyCollider(pil);
+                GameObject lightBar = MakeBox("ArenaLightStrip_" + px, sRoot, new Vector3(px, 2.4f, 5.70f), new Vector3(0.16f, 4.4f, 0.08f), new Color(1f, 0.78f, 0.18f));
+                DestroyCollider(lightBar);
+                lightBar.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.78f, 0.18f), 0.5f, 0f, true);
+            }
+
+            // Properly Positioned Gym Props IN STAGE WORLD SPACE (stageOrigin + offset!)
+            StylizedProps.BuildPottedPlant(sRoot, stageOrigin + new Vector3(-5.8f, -0.3f, 4.6f));
+            StylizedProps.BuildPottedPlant(sRoot, stageOrigin + new Vector3(5.8f, -0.3f, 4.6f));
+            StylizedProps.BuildLockers(sRoot, stageOrigin + new Vector3(-5.2f, -0.3f, 5.1f), 15f);
+            StylizedProps.BuildPunchingBag(sRoot, stageOrigin + new Vector3(5.2f, -0.3f, 4.2f));
+            StylizedProps.BuildPunchingBag(sRoot, stageOrigin + new Vector3(-6.8f, -0.3f, 2.4f));
+            StylizedProps.BuildWhiteOvalZone("ShowcasePedestal", sRoot, stageOrigin + new Vector3(0f, 0.01f, 0f), 3.1f, 2.6f, new Color(0.26f, 0.90f, 1f));
+
+            // Warm Hero Spotlight right above the Boxing Ring!
+            GameObject spotObj = new GameObject("ArenaHeroSpotlight");
+            spotObj.transform.SetParent(sRoot, false);
+            spotObj.transform.localPosition = new Vector3(0f, 6.8f, -1.5f);
+            spotObj.transform.localRotation = Quaternion.Euler(74f, 0f, 0f);
+            Light spot = spotObj.AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.spotAngle = 62f;
+            spot.range = 16f;
+            spot.intensity = 3.2f;
+            spot.color = new Color(1f, 0.94f, 0.80f);
+
+            // Live 3D Articulated Boxer standing center-stage inside the Boxing Ring!
             GameObject heroObj = new GameObject("ShowcaseBoxer");
             heroObj.transform.SetParent(sRoot, false);
             heroObj.transform.localPosition = Vector3.zero;
-            heroObj.transform.localRotation = Quaternion.Euler(0f, 165f, 0f);
-            showcaseBoxerRig = CharacterAnimatorRig.BuildHumanoidOn(heroObj, CharacterArchetype.PlayerBoxer, new Color(0.16f, 0.62f, 0.96f), 1.35f);
+            heroObj.transform.localRotation = Quaternion.Euler(0f, 168f, 0f);
+            showcaseBoxerRig = CharacterAnimatorRig.BuildHumanoidOn(heroObj, CharacterArchetype.PlayerBoxer, new Color(0.14f, 0.60f, 0.98f), 1.38f);
             RefreshShowcaseEvolution();
         }
 
@@ -263,27 +356,31 @@ namespace IronKnuckle
 
             if (levelNumber == 1)
             {
-                // LEVEL 1 (TUTORIAL — SHORT & CRISP ~60-75s): Safe Alley -> Loan Office Wave Building -> Knuckles Boss
+                // LEVEL 1 (TACTICAL INTRO + BRANCHING KEYCARD DETOUR): Teaches JAB (Interrupt), HOOK (Crowd Sweep), UPPERCUT (Armor Break) & DODGE!
                 list.Add(new ZoneSpec
                 {
                     zoneName = "South Alley Entrance", centerX = 0f, width = 9.0f, length = 20f,
-                    hasWaveBuilding = false, staticEnemyCount = 2
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = true, sideWingOnRight = false, sideWingName = "SECURITY OFFICE",
+                    sideWingEnemies = new int[] { 0, 2, 0 } // Armored Bouncer + 2 Thugs forces UPPERCUT [3] & HOOK [2]!
                 });
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Loan Office Courtyard", centerX = 4.2f, width = 12.6f, length = 20f,
                     hasWaveBuilding = true, buildingOnRight = true, buildingSign = "LOAN OFFICE",
-                    staticEnemyCount = 1,
-                    doorWaves = new List<int[]> { new int[] { 0, 0 }, new int[] { 0, 2 } }
+                    staticEnemyCount = 2,
+                    doorWaves = new List<int[]> { new int[] { 0, 1, 0 }, new int[] { 0, 1, 2, 0 } }
                 });
             }
             else if (levelNumber == 2)
             {
-                // LEVEL 2 (LONG 5-ZONE GYM GAUNTLET + BOSS RING — ~2.5-3 MIN!)
+                // LEVEL 2 (5-ZONE GYM GAUNTLET + 2 BRANCHING KEYCARD WINGS + BOSS RING)
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Gym Reception Hall", centerX = 0f, width = 9.0f, length = 21f,
-                    hasWaveBuilding = false, staticEnemyCount = 3
+                    hasWaveBuilding = false, staticEnemyCount = 2,
+                    hasSideWing = true, sideWingOnRight = false, sideWingName = "LOCKER ANNEX",
+                    sideWingEnemies = new int[] { 0, 1, 0 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -295,7 +392,9 @@ namespace IronKnuckle
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Heavy Bag Corridor", centerX = 2.6f, width = 9.6f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 4
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = true, sideWingOnRight = true, sideWingName = "COACH VAULT",
+                    sideWingEnemies = new int[] { 1, 2, 0 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -314,11 +413,13 @@ namespace IronKnuckle
             }
             else if (levelNumber == 3)
             {
-                // LEVEL 3 (LONG 5-ZONE MULTI-DECK PARKING GARAGE + BOSS DECK — ~3 MIN!)
+                // LEVEL 3 (5-ZONE PARKING GARAGE + 2 BRANCHING KEYCARD WINGS + BOSS DECK)
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Garage Entry Ramp", centerX = 0f, width = 9.2f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 3
+                    hasWaveBuilding = false, staticEnemyCount = 2,
+                    hasSideWing = true, sideWingOnRight = true, sideWingName = "SECURITY BOOTH",
+                    sideWingEnemies = new int[] { 0, 2, 1 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -330,7 +431,9 @@ namespace IronKnuckle
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Pillar Chokepoint", centerX = -2.2f, width = 9.6f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 5
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = true, sideWingOnRight = false, sideWingName = "GENERATOR ROOM",
+                    sideWingEnemies = new int[] { 2, 1, 2 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -349,11 +452,13 @@ namespace IronKnuckle
             }
             else if (levelNumber == 4)
             {
-                // LEVEL 4 (HUGE 6-ZONE NIGHTCLUB VIP GAUNTLET + STAGE BOSS — ~3.5-4 MIN!)
+                // LEVEL 4 (6-ZONE NIGHTCLUB VIP + 2 BRANCHING KEYCARD WINGS + STAGE BOSS)
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Neon Club Foyer", centerX = 0f, width = 9.2f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 4
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = true, sideWingOnRight = false, sideWingName = "BOUNCER DEN",
+                    sideWingEnemies = new int[] { 1, 2, 1 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -365,7 +470,9 @@ namespace IronKnuckle
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Velvet Rope Corridor", centerX = 2.6f, width = 9.6f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 5
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = true, sideWingOnRight = true, sideWingName = "VIP CONTROL",
+                    sideWingEnemies = new int[] { 2, 1, 2, 1 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -391,11 +498,13 @@ namespace IronKnuckle
             }
             else
             {
-                // LEVEL 5 (EPIC 7-ZONE PENTHOUSE FINALE + CHAIRMAN KANG — ~4.5-5 MIN!)
+                // LEVEL 5 (7-ZONE PENTHOUSE FINALE + 3 BRANCHING KEYCARD WINGS + CHAIRMAN KANG)
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Penthouse Lobby", centerX = 0f, width = 9.4f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 4
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = true, sideWingOnRight = true, sideWingName = "ARMORY WING",
+                    sideWingEnemies = new int[] { 2, 1, 2 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -407,7 +516,9 @@ namespace IronKnuckle
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Marble Gallery West", centerX = -3.2f, width = 10.0f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 5
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = true, sideWingOnRight = false, sideWingName = "SERVER VAULT",
+                    sideWingEnemies = new int[] { 1, 2, 2, 1 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -419,7 +530,9 @@ namespace IronKnuckle
                 list.Add(new ZoneSpec
                 {
                     zoneName = "Golden Hallway", centerX = 2.8f, width = 10.0f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 5
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = true, sideWingOnRight = true, sideWingName = "EXECUTIVE OFFICE",
+                    sideWingEnemies = new int[] { 2, 2, 1, 2 }
                 });
                 list.Add(new ZoneSpec
                 {
@@ -451,8 +564,7 @@ namespace IronKnuckle
             float wallH = 2.7f;
             float currentZ = -4.0f;
 
-            // Iconic Walkers-Attack White Glowing Oval Start Pad + Corner Potted Plants!
-            StylizedProps.BuildWhiteOvalZone("StartZone_OvalPad", env, Vector3.zero, 3.0f, 2.2f, new Color(0.45f, 1f, 0.55f));
+            // Clean corner potted plants framing the starting hallway (no confusing green floor oval!)
             StylizedProps.BuildPottedPlant(env, new Vector3(-3.4f, 0f, -2.6f));
             StylizedProps.BuildPottedPlant(env, new Vector3(3.4f, 0f, -2.6f));
 
@@ -486,11 +598,34 @@ namespace IronKnuckle
                         zSpec.width * 0.36f, zSpec.length - 3.0f, runnerCol);
                 }
 
-                // Cutaway Baseboarded Side Walls
-                StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_West", env, new Vector3(leftX - 0.25f, wallH * 0.5f, zMid),
-                    new Vector3(0.55f, wallH, zSpec.length + 0.3f), roomWallCol, def.trimColor);
-                StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_East", env, new Vector3(rightX + 0.25f, wallH * 0.5f, zMid),
-                    new Vector3(0.55f, wallH, zSpec.length + 0.3f), roomWallCol, def.trimColor);
+                // Cutaway Baseboarded Side Walls (with a 4.6m open archway when this zone has a branching Side-Wing!)
+                float doorGap = 4.6f;
+                float sideSegLen = Mathf.Max(1.0f, (zSpec.length - doorGap) * 0.5f);
+                if (zSpec.hasSideWing && !zSpec.sideWingOnRight)
+                {
+                    StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_West_South", env, new Vector3(leftX - 0.25f, wallH * 0.5f, zStart + sideSegLen * 0.5f),
+                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), roomWallCol, def.trimColor);
+                    StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_West_North", env, new Vector3(leftX - 0.25f, wallH * 0.5f, zEnd - sideSegLen * 0.5f),
+                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), roomWallCol, def.trimColor);
+                }
+                else
+                {
+                    StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_West", env, new Vector3(leftX - 0.25f, wallH * 0.5f, zMid),
+                        new Vector3(0.55f, wallH, zSpec.length + 0.3f), roomWallCol, def.trimColor);
+                }
+
+                if (zSpec.hasSideWing && zSpec.sideWingOnRight)
+                {
+                    StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_East_South", env, new Vector3(rightX + 0.25f, wallH * 0.5f, zStart + sideSegLen * 0.5f),
+                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), roomWallCol, def.trimColor);
+                    StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_East_North", env, new Vector3(rightX + 0.25f, wallH * 0.5f, zEnd - sideSegLen * 0.5f),
+                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), roomWallCol, def.trimColor);
+                }
+                else
+                {
+                    StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_East", env, new Vector3(rightX + 0.25f, wallH * 0.5f, zMid),
+                        new Vector3(0.55f, wallH, zSpec.length + 0.3f), roomWallCol, def.trimColor);
+                }
 
                 // Connect S-bend shoulders cleanly
                 float nextCenterX = (r < zones.Count - 1) ? zones[r + 1].centerX : 0f;
@@ -565,6 +700,11 @@ namespace IronKnuckle
                     BuildCrimeBuildingWithWaveDoor(env, entities, def, zSpec, zStart, zEnd, gate);
                 }
 
+                if (zSpec.hasSideWing)
+                {
+                    BuildBranchingSideWing(env, entities, def, r, zSpec, zMid, leftX, rightX, wallH, gate);
+                }
+
                 PopulateZoneStaticEnemiesAndLoot(entities, def, r, zSpec, zStart, zEnd, gate);
 
                 currentZ = zEnd;
@@ -598,22 +738,34 @@ namespace IronKnuckle
             StylizedProps.BuildStyledWall("Wall_Boss_NorthRight", env, new Vector3(4.7f, wallH * 0.5f, bossZEnd + 0.25f),
                 new Vector3(3.6f, wallH, 0.55f), bWallCol, def.trimColor);
 
-            // Stylized Boss Arena Decor
+            // Stylized Boss Arena Decor + Structural Corner Pillars + Glowing Wall Sconces!
             StylizedProps.BuildPottedPlant(env, new Vector3(-5.2f, 0f, bossZEnd - 1.5f));
             StylizedProps.BuildPottedPlant(env, new Vector3(5.2f, 0f, bossZEnd - 1.5f));
+            StylizedProps.BuildCornerPillar(env, new Vector3(-bossWidth * 0.5f - 0.1f, 0f, bossZEnd + 0.1f), wallH, bWallCol, def.accentNeonColor);
+            StylizedProps.BuildCornerPillar(env, new Vector3( bossWidth * 0.5f + 0.1f, 0f, bossZEnd + 0.1f), wallH, bWallCol, def.accentNeonColor);
+            StylizedProps.BuildWallSconce(env, new Vector3(-bossWidth * 0.5f + 0.08f, 1.85f, bossZMid), 90f, def.accentNeonColor);
+            StylizedProps.BuildWallSconce(env, new Vector3( bossWidth * 0.5f - 0.08f, 1.85f, bossZMid), -90f, def.accentNeonColor);
+            StylizedProps.BuildWallArtOrWindow(env, new Vector3(-bossWidth * 0.5f + 0.08f, 1.75f, bossZMid - 4.2f), 90f, new Color(0.20f, 0.24f, 0.34f), new Color(0.75f, 0.90f, 1f), true);
+            StylizedProps.BuildWallArtOrWindow(env, new Vector3( bossWidth * 0.5f - 0.08f, 1.75f, bossZMid - 4.2f), -90f, new Color(0.20f, 0.24f, 0.34f), new Color(0.75f, 0.90f, 1f), true);
             StylizedProps.BuildExitFloorSign(env, new Vector3(3.6f, 0f, bossZEnd - 2.2f));
             if (def.levelNumber == 2) StylizedProps.BuildBoxingRingCornerPosts(env, new Vector3(0f, 0f, bossZMid + 0.5f), 4.4f);
             else if (def.levelNumber == 3) StylizedProps.BuildLowPolyCar(env, new Vector3(-4.4f, 0f, bossZStart + 3.8f), 18f, new Color(0.20f, 0.48f, 0.96f));
+            else if (def.levelNumber == 4) StylizedProps.BuildVipLoungeBooth(env, new Vector3(-4.5f, 0f, bossZStart + 3.2f), 90f, def.accentNeonColor);
+            else if (def.levelNumber == 5)
+            {
+                StylizedProps.BuildPenthouseMarbleColumn(env, new Vector3(-4.8f, 0f, bossZStart + 3.6f));
+                StylizedProps.BuildPenthouseMarbleColumn(env, new Vector3( 4.8f, 0f, bossZStart + 3.6f));
+            }
             else StylizedProps.BuildOfficeDesk(env, new Vector3(-4.4f, 0f, bossZStart + 2.4f), 20f);
+
+            // Grounded Architectural Urban Cutaway Exterior Deck & Surrounding City Silhouettes!
+            BuildChapterExteriorBackdrop(env, def, -6.0f, bossZEnd + 10.0f);
 
             if (def.levelNumber >= 2)
             {
                 BuildExplosiveBarrel(env, new Vector3(-4.3f, 0f, bossZMid + 0.5f));
                 BuildExplosiveBarrel(env, new Vector3(4.3f, 0f, bossZMid + 0.5f));
             }
-
-            // Iconic White Oval Boss Arena Ring!
-            StylizedProps.BuildWhiteOvalZone("BossArena_OvalRing", env, new Vector3(0f, 0f, bossZMid + 1.0f), 6.2f, 5.2f, new Color(1f, 0.38f, 0.38f));
 
             CheckpointPad bossCp = BuildCheckpointPad(env, new Vector3(0f, 0.03f, bossZStart + 2.5f), false);
             GameObject bossFog = BuildFogShroud(env, "FogShroud_BossArena", new Vector3(0f, 2.55f, bossZMid),
@@ -627,6 +779,9 @@ namespace IronKnuckle
             }
 
             SpawnCornermansSponge(entities, new Vector3(-2.6f, 0.55f, bossZStart + 2.8f));
+            // Boss Arena Powerup on opposite flank (Rage Fury or Shockwave Blast for epic boss comeback!)
+            PowerupType bossPowerup = (def.levelNumber % 2 == 1) ? PowerupType.RageFury : PowerupType.ShockwaveNova;
+            PowerupPickup.SpawnInWorld(entities, new Vector3(2.8f, 0f, bossZStart + 3.2f), bossPowerup);
 
             int backupCount = def.levelNumber == 1 ? 2 : Mathf.Min(4, 1 + def.levelNumber);
             EnemyController[] backups = new EnemyController[backupCount];
@@ -728,48 +883,131 @@ namespace IronKnuckle
             }
         }
 
+        private void BuildChapterExteriorBackdrop(Transform env, LevelDefinitionSO def, float zMin, float zMax)
+        {
+            float totalLen = (zMax - zMin) + 28f;
+            float zMid = (zMin + zMax) * 0.5f;
+
+            // Sleek dark architectural cutaway deck underneath the diorama (replaces raw void!)
+            GameObject deck = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            deck.name = "CityExteriorDeck";
+            deck.transform.SetParent(env, false);
+            deck.transform.position = new Vector3(0f, -1.65f, zMid);
+            deck.transform.localScale = new Vector3(84f, 0.5f, totalLen);
+            DestroyCollider(deck);
+            Color deckA = Color.Lerp(new Color(0.11f, 0.13f, 0.19f), def.accentNeonColor, 0.06f);
+            Color deckB = Color.Lerp(new Color(0.09f, 0.11f, 0.16f), def.accentNeonColor, 0.04f);
+            Renderer deckR = deck.GetComponent<Renderer>();
+            deckR.sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(deckA, deckB, 84f, totalLen, 4.5f);
+            deckR.receiveShadows = false;
+
+            // Stylized surrounding distant rooftop silhouettes along outer West & East edges (strictly outside side wings!)
+            Color roofBlock = new Color(0.15f, 0.18f, 0.26f);
+            Color roofTrim  = Color.Lerp(roofBlock, def.accentNeonColor, 0.35f);
+            for (float z = zMin; z <= zMax; z += 18f)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float bx = side * (24.5f + ((Mathf.Abs(Mathf.RoundToInt(z)) % 3) * 2.2f));
+                    float bh = 3.2f + (Mathf.Abs(Mathf.RoundToInt(z + side * 7)) % 4) * 1.4f;
+                    GameObject bldg = MakeBox($"CityBlock_{side}_{Mathf.RoundToInt(z)}", env,
+                        new Vector3(bx, -1.4f + bh * 0.5f, z), new Vector3(7.5f, bh, 11.0f), roofBlock);
+                    DestroyCollider(bldg);
+                    GameObject cap = MakeBox("RoofTrim", bldg.transform, new Vector3(0f, 0.51f, 0f), new Vector3(1.03f, 0.08f, 1.03f), roofTrim);
+                    DestroyCollider(cap);
+                }
+            }
+        }
+
         private void PopulateStylizedZoneProps(Transform env, LevelDefinitionSO def, int zoneIdx, ZoneSpec zSpec, float zStart, float zEnd)
         {
             float zMid = (zStart + zEnd) * 0.5f;
             float leftX = zSpec.centerX - zSpec.width * 0.5f;
             float rightX = zSpec.centerX + zSpec.width * 0.5f;
+            float wallH = 2.7f;
+            Color wallCol = GetRoomWallColor(def, zoneIdx);
 
-            // Corner Potted Plants in every room (Walkers Attack signature!)
-            StylizedProps.BuildPottedPlant(env, new Vector3(leftX + 1.0f, 0f, zEnd - 1.5f));
-            StylizedProps.BuildPottedPlant(env, new Vector3(rightX - 1.0f, 0f, zEnd - 1.5f));
+            // Structural Corner Pillars framing every room cleanly!
+            StylizedProps.BuildCornerPillar(env, new Vector3(leftX - 0.15f, 0f, zStart + 0.15f), wallH, wallCol, def.accentNeonColor);
+            StylizedProps.BuildCornerPillar(env, new Vector3(rightX + 0.15f, 0f, zStart + 0.15f), wallH, wallCol, def.accentNeonColor);
+            StylizedProps.BuildCornerPillar(env, new Vector3(leftX - 0.15f, 0f, zEnd - 0.15f), wallH, wallCol, def.accentNeonColor);
+            StylizedProps.BuildCornerPillar(env, new Vector3(rightX + 0.15f, 0f, zEnd - 0.15f), wallH, wallCol, def.accentNeonColor);
 
-            float coverSideX = zSpec.hasWaveBuilding
-                ? (zSpec.buildingOnRight ? leftX + 1.55f : rightX - 1.55f)
-                : leftX + 1.45f;
+            // Architectural Wall Dressing: Glowing Sconces + Framed Art/Windows (avoiding side-wing archway & wave door!)
+            bool leftOpen = zSpec.hasSideWing && !zSpec.sideWingOnRight;
+            bool rightOpen = zSpec.hasSideWing && zSpec.sideWingOnRight;
+            bool leftDoor = zSpec.hasWaveBuilding && !zSpec.buildingOnRight;
+            bool rightDoor = zSpec.hasWaveBuilding && zSpec.buildingOnRight;
+
+            if (!leftOpen && !leftDoor)
+            {
+                StylizedProps.BuildWallSconce(env, new Vector3(leftX + 0.06f, 2.05f, zStart + 5.6f), 90f, def.accentNeonColor);
+                StylizedProps.BuildWallArtOrWindow(env, new Vector3(leftX + 0.06f, 1.72f, zMid), 90f, new Color(0.22f, 0.24f, 0.30f),
+                    def.levelNumber <= 2 ? new Color(0.74f, 0.90f, 1f) : def.accentNeonColor, def.levelNumber != 4);
+                StylizedProps.BuildWallSconce(env, new Vector3(leftX + 0.06f, 2.05f, zEnd - 3.6f), 90f, def.accentNeonColor);
+            }
+            if (!rightOpen && !rightDoor)
+            {
+                StylizedProps.BuildWallSconce(env, new Vector3(rightX - 0.06f, 2.05f, zStart + 5.6f), -90f, def.accentNeonColor);
+                StylizedProps.BuildWallArtOrWindow(env, new Vector3(rightX - 0.06f, 1.72f, zMid), -90f, new Color(0.22f, 0.24f, 0.30f),
+                    def.levelNumber <= 2 ? new Color(0.74f, 0.90f, 1f) : def.accentNeonColor, def.levelNumber != 4);
+                StylizedProps.BuildWallSconce(env, new Vector3(rightX - 0.06f, 2.05f, zEnd - 3.6f), -90f, def.accentNeonColor);
+            }
+
+            // Lush Corner Potted Plants in every room (Walkers Attack signature!)
+            StylizedProps.BuildPottedPlant(env, new Vector3(leftX + 1.0f, 0f, zEnd - 1.4f));
+            StylizedProps.BuildPottedPlant(env, new Vector3(rightX - 1.0f, 0f, zEnd - 1.4f));
+
+            // Always place heavy cover props on the solid wall opposite any Wave Building OR branching Side-Wing archway!
+            bool placeOnRight = (zSpec.hasWaveBuilding && !zSpec.buildingOnRight)
+                || (zSpec.hasSideWing && !zSpec.sideWingOnRight);
+            float coverSideX = placeOnRight ? (rightX - 1.55f) : (leftX + 1.55f);
+            float coverRot = placeOnRight ? -90f : 90f;
 
             if (def.levelNumber == 1)
             {
                 if (zoneIdx == 0)
                 {
-                    StylizedProps.BuildOfficeDesk(env, new Vector3(leftX + 1.5f, 0f, zStart + 8.0f), 90f);
-                    StylizedProps.BuildLockers(env, new Vector3(rightX - 1.1f, 0f, zStart + 10.5f), -90f);
+                    // Keep the West Side-Wing archway completely clear! Dress the East wall cleanly!
+                    StylizedProps.BuildVendingMachine(env, new Vector3(rightX - 0.95f, 0f, zStart + 4.2f), 90f, new Color(0.86f, 0.22f, 0.24f));
+                    StylizedProps.BuildOfficeDesk(env, new Vector3(rightX - 1.65f, 0f, zStart + 9.2f), -90f);
+                    StylizedProps.BuildLockers(env, new Vector3(rightX - 1.05f, 0f, zStart + 14.5f), -90f);
+                    StylizedProps.BuildCrateStack(env, new Vector3(leftX + 1.25f, 0f, zStart + 4.2f), 12f);
                 }
                 else
                 {
-                    StylizedProps.BuildOfficeDesk(env, new Vector3(coverSideX, 0f, zMid - 2.6f), 90f);
-                    StylizedProps.BuildLockers(env, new Vector3(coverSideX - 0.3f, 0f, zMid + 3.2f), 90f);
+                    StylizedProps.BuildOfficeDesk(env, new Vector3(coverSideX, 0f, zMid - 3.6f), coverRot);
+                    StylizedProps.BuildVendingMachine(env, new Vector3(coverSideX - 0.45f, 0f, zMid + 0.6f), -coverRot, new Color(0.18f, 0.56f, 0.92f));
+                    StylizedProps.BuildLockers(env, new Vector3(coverSideX - 0.35f, 0f, zMid + 4.6f), coverRot);
                 }
             }
             else if (def.levelNumber == 2)
             {
-                StylizedProps.BuildLockers(env, new Vector3(coverSideX - 0.3f, 0f, zMid - 3.0f), 90f);
-                StylizedProps.BuildPunchingBag(env, new Vector3(coverSideX + 0.5f, 0f, zMid + 2.8f));
+                StylizedProps.BuildGymWeightBench(env, new Vector3(coverSideX, 0f, zMid - 3.4f), 0f);
+                StylizedProps.BuildLockers(env, new Vector3(coverSideX + (placeOnRight ? 0.40f : -0.40f), 0f, zMid + 1.4f), coverRot);
+                StylizedProps.BuildPunchingBag(env, new Vector3(coverSideX + (placeOnRight ? -0.35f : 0.35f), 0f, zMid + 4.6f));
+                if (!leftOpen && !leftDoor && placeOnRight)
+                    StylizedProps.BuildVendingMachine(env, new Vector3(leftX + 0.95f, 0f, zStart + 4.2f), -90f, new Color(0.20f, 0.68f, 0.92f));
             }
             else if (def.levelNumber == 3)
             {
-                // Iconic Low-Poly Parked Cars in the Parking Garage (like Walkers Attack Screenshot 2!)
+                // Iconic Low-Poly Parked Cars + Cargo Crates in the Parking Garage!
                 Color carCol = zoneIdx % 2 == 0 ? new Color(0.20f, 0.48f, 0.96f) : new Color(0.92f, 0.26f, 0.24f);
-                StylizedProps.BuildLowPolyCar(env, new Vector3(coverSideX + 0.4f, 0f, zMid), 0f, carCol);
+                StylizedProps.BuildLowPolyCar(env, new Vector3(coverSideX + 0.45f, 0f, zMid - 0.6f), 0f, carCol);
+                StylizedProps.BuildCrateStack(env, new Vector3(coverSideX, 0f, zEnd - 3.6f), 15f);
+            }
+            else if (def.levelNumber == 4)
+            {
+                // Nightclub VIP Lounge Booths + Glowing Neon Accents!
+                StylizedProps.BuildVipLoungeBooth(env, new Vector3(coverSideX + 0.2f, 0f, zMid - 2.6f), coverRot, def.accentNeonColor);
+                StylizedProps.BuildVipLoungeBooth(env, new Vector3(coverSideX + 0.2f, 0f, zMid + 3.2f), coverRot, new Color(0.22f, 0.90f, 1f));
             }
             else
             {
-                StylizedProps.BuildOfficeDesk(env, new Vector3(coverSideX, 0f, zMid - 2.4f), 90f);
-                StylizedProps.BuildPottedPlant(env, new Vector3(coverSideX, 0f, zMid + 3.0f));
+                // Loan Shark Penthouse: Luxury Marble Columns + Executive Desks!
+                StylizedProps.BuildPenthouseMarbleColumn(env, new Vector3(coverSideX, 0f, zMid - 3.6f));
+                StylizedProps.BuildOfficeDesk(env, new Vector3(coverSideX + 0.2f, 0f, zMid + 0.8f), coverRot);
+                StylizedProps.BuildPenthouseMarbleColumn(env, new Vector3(coverSideX, 0f, zMid + 4.6f));
             }
 
             // Explosive Red Oil Barrels
@@ -813,6 +1051,8 @@ namespace IronKnuckle
             }
 
             float doorFaceX = wallEdgeX - sideSign * 0.45f;
+            // Crisp Yellow-Black Hazard Floor Mat outside the Wave Door so players anticipate ambushes!
+            StylizedProps.BuildHazardZoneStripes(env, new Vector3(doorFaceX - sideSign * 1.35f, 0f, zMid), 2.3f, 3.8f);
             Transform doorFrame = new GameObject("WaveDoorFrame").transform;
             doorFrame.SetParent(env, false);
             doorFrame.position = new Vector3(doorFaceX, 0f, zMid);
@@ -837,9 +1077,8 @@ namespace IronKnuckle
             DestroyCollider(beacon);
             SetColor(beacon, new Color(1f, 0.2f, 0.2f));
 
-            GameObject sign = BuildWorldLabel(doorFrame, new Vector3(-sideSign * 0.45f, 3.95f, 0f),
-                zSpec.buildingSign, new Color(1f, 0.86f, 0.24f), 0.10f);
-            sign.transform.rotation = Quaternion.Euler(35f, 0f, 0f);
+            BuildCrispWorldSignboard(doorFrame, "WaveDoorSign", new Vector3(-sideSign * 0.45f, 4.05f, 0f),
+                Quaternion.Euler(42f, 0f, 0f), zSpec.buildingSign, new Color(1f, 0.90f, 0.24f), new Color(1f, 0.72f, 0.14f), 3.6f, 0.85f);
 
             GameObject trigObj = new GameObject($"WaveTrigger_{zSpec.buildingSign}");
             trigObj.transform.SetParent(env, false);
@@ -860,6 +1099,167 @@ namespace IronKnuckle
                 zSpec.doorWaves,
                 (enemyCode, pos) => SpawnEnemyByCode(entities, $"Wave_{zSpec.buildingSign}_Thug", enemyCode, pos, def),
                 roomGate);
+        }
+
+        /// <summary>
+        /// Builds a non-linear branching Side-Wing Room (West or East off the main corridor)
+        /// housing guards, props, and a spinning 3D Golden Keycard. Players detour off the main path,
+        /// fight for the Keycard, and traverse back to unlock the main Security Gate!
+        /// </summary>
+        private void BuildBranchingSideWing(Transform env, Transform entities, LevelDefinitionSO def, int zoneIdx,
+            ZoneSpec zSpec, float zMid, float leftX, float rightX, float wallH, RoomZoneGate mainGate)
+        {
+            float sideSign = zSpec.sideWingOnRight ? 1f : -1f;
+            float wingW = 11.4f;
+            float wingL = 11.0f;
+            float doorEdgeX = zSpec.sideWingOnRight ? rightX : leftX;
+            float wingCenterX = doorEdgeX + sideSign * (wingW * 0.5f + 0.25f);
+
+            // Contrasting vibrant Walkers-Attack room color palette (cool blue-teal or warm gold)
+            Color wTileA = zSpec.sideWingOnRight ? new Color(0.76f, 0.88f, 0.98f) : new Color(0.78f, 0.94f, 0.88f);
+            Color wTileB = zSpec.sideWingOnRight ? new Color(0.66f, 0.80f, 0.94f) : new Color(0.68f, 0.86f, 0.80f);
+            Color wWall  = zSpec.sideWingOnRight ? new Color(0.42f, 0.64f, 0.86f) : new Color(0.36f, 0.72f, 0.62f);
+
+            // Side-Wing Floor + Archway Threshold Bridge
+            GameObject wFloor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wFloor.name = $"Floor_SideWing_Z{zoneIdx + 1}_{zSpec.sideWingName}";
+            wFloor.transform.SetParent(env, false);
+            wFloor.transform.position = new Vector3(wingCenterX, -0.25f, zMid);
+            wFloor.transform.localScale = new Vector3(wingW, 0.5f, wingL);
+            wFloor.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(wTileA, wTileB, wingW, wingL, 2.0f);
+
+            GameObject bridge = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bridge.name = $"Threshold_SideWing_Z{zoneIdx + 1}";
+            bridge.transform.SetParent(env, false);
+            bridge.transform.position = new Vector3(doorEdgeX + sideSign * 0.15f, -0.245f, zMid);
+            bridge.transform.localScale = new Vector3(2.2f, 0.5f, 4.6f);
+            bridge.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(0.95f, 0.80f, 0.22f), 0.22f);
+
+            // 3 Outer Cutaway Baseboarded Walls around the Side Wing
+            float farX = wingCenterX + sideSign * (wingW * 0.5f + 0.25f);
+            StylizedProps.BuildStyledWall($"Wall_Wing{zoneIdx + 1}_Far", env, new Vector3(farX, wallH * 0.5f, zMid),
+                new Vector3(0.55f, wallH, wingL + 0.5f), wWall, def.trimColor);
+            StylizedProps.BuildStyledWall($"Wall_Wing{zoneIdx + 1}_North", env, new Vector3(wingCenterX, wallH * 0.5f, zMid + wingL * 0.5f + 0.25f),
+                new Vector3(wingW + 0.6f, wallH, 0.55f), wWall, def.trimColor);
+            StylizedProps.BuildStyledWall($"Wall_Wing{zoneIdx + 1}_South", env, new Vector3(wingCenterX, wallH * 0.5f, zMid - wingL * 0.5f - 0.25f),
+                new Vector3(wingW + 0.6f, wallH, 0.55f), wWall, def.trimColor);
+
+            // Archway Framing Pillars + Bright Side-Wing Sign!
+            Color frameDark = new Color(0.18f, 0.22f, 0.30f);
+            MakeBox($"ArchPillar_S_{zoneIdx}", env, new Vector3(doorEdgeX + sideSign * 0.25f, wallH * 0.5f, zMid - 2.35f),
+                new Vector3(0.75f, wallH + 0.2f, 0.45f), frameDark);
+            MakeBox($"ArchPillar_N_{zoneIdx}", env, new Vector3(doorEdgeX + sideSign * 0.25f, wallH * 0.5f, zMid + 2.35f),
+                new Vector3(0.75f, wallH + 0.2f, 0.45f), frameDark);
+
+            // Glowing golden carpet path leading from main corridor into the side room!
+            StylizedProps.BuildCarpetRunner($"WingLeadCarpet_{zoneIdx}", env, new Vector3(doorEdgeX + sideSign * 2.2f, 0f, zMid),
+                6.4f, 1.8f, new Color(0.98f, 0.78f, 0.18f));
+
+            // Crisp Dark-Backed Overhead Signboard at the Archway (100% readable against bright yellow carpet!)
+            string dirArrow = zSpec.sideWingOnRight ? $"{zSpec.sideWingName}\nKEYCARD ->" : $"{zSpec.sideWingName}\n<- KEYCARD";
+            BuildCrispWorldSignboard(env, $"WingSign_{zoneIdx}", new Vector3(doorEdgeX + sideSign * 1.1f, 3.15f, zMid),
+                Quaternion.Euler(52f, 0f, 0f), dirArrow, new Color(1f, 0.92f, 0.28f), new Color(1f, 0.78f, 0.14f), 4.6f, 1.35f);
+
+            // Stylized Props inside the Side-Wing Room
+            StylizedProps.BuildPottedPlant(env, new Vector3(wingCenterX - sideSign * 3.8f, 0f, zMid + 4.1f));
+            StylizedProps.BuildPottedPlant(env, new Vector3(wingCenterX - sideSign * 3.8f, 0f, zMid - 4.1f));
+            StylizedProps.BuildOfficeDesk(env, new Vector3(wingCenterX + sideSign * 2.2f, 0f, zMid + 3.6f), zSpec.sideWingOnRight ? -90f : 90f);
+            StylizedProps.BuildLockers(env, new Vector3(wingCenterX + sideSign * 1.2f, 0f, zMid - 4.2f), 0f);
+            BuildExplosiveBarrel(env, new Vector3(wingCenterX, 0f, zMid - 2.0f));
+
+            // Bonus Heal Sponge & Action Powerup inside Side Wing to strongly reward detour exploration!
+            SpawnCornermansSponge(entities, new Vector3(wingCenterX + sideSign * 3.5f, 0.55f, zMid - 3.6f));
+            PowerupType wingPowerup = (zoneIdx % 2 == 0) ? PowerupType.ShockwaveNova : PowerupType.RageFury;
+            PowerupPickup.SpawnInWorld(entities, new Vector3(wingCenterX + sideSign * 3.2f, 0f, zMid + 3.1f), wingPowerup);
+
+            // Guards defending the Golden Keycard inside the Side Wing!
+            int[] guardCodes = (zSpec.sideWingEnemies != null && zSpec.sideWingEnemies.Length > 0)
+                ? zSpec.sideWingEnemies
+                : new int[] { 0, 0 };
+            for (int g = 0; g < guardCodes.Length; g++)
+            {
+                float gx = wingCenterX + sideSign * (g % 2 == 0 ? 0.6f : 2.6f);
+                float gz = zMid + ((g - (guardCodes.Length - 1) * 0.5f) * 2.4f);
+                SpawnEnemyByCode(entities, $"WingGuard_Z{zoneIdx + 1}_{g + 1}", guardCodes[g], new Vector3(gx, 0f, gz), def);
+            }
+
+            // Clean metallic Golden Keycard Pedestal Stand at the far end of the Side Wing (no confusing floor oval!)
+            Vector3 keyPos = new Vector3(wingCenterX + sideSign * 3.6f, 0f, zMid);
+            GameObject keyPed = MakeBox($"KeycardPedestal_Z{zoneIdx + 1}", env, keyPos + new Vector3(0f, 0.14f, 0f), new Vector3(1.10f, 0.28f, 1.10f), new Color(0.18f, 0.22f, 0.32f));
+            DestroyCollider(keyPed);
+            GameObject keyRim = MakeBox("PedestalGoldTop", keyPed.transform, new Vector3(0f, 0.54f, 0f), new Vector3(1.06f, 0.16f, 1.06f), new Color(1f, 0.84f, 0.16f));
+            DestroyCollider(keyRim);
+            keyRim.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.84f, 0.16f), 0.7f, 0.3f, true);
+
+            GameObject keyObj = new GameObject($"GoldenKeycard_Z{zoneIdx + 1}");
+            keyObj.transform.SetParent(entities, false);
+            keyObj.transform.position = keyPos;
+            SphereCollider trig = keyObj.AddComponent<SphereCollider>();
+            trig.isTrigger = true;
+            trig.radius = 1.6f;
+
+            // Stylized 3D Keycard Mesh (Glowing Gold Card + Dark Magnetic Stripe + Cyan Chip)
+            GameObject cardVis = new GameObject("KeycardVisual");
+            cardVis.transform.SetParent(keyObj.transform, false);
+            cardVis.transform.localPosition = new Vector3(0f, 1.05f, 0f);
+            cardVis.transform.localRotation = Quaternion.Euler(14f, 0f, 10f);
+            GameObject cardBody = MakeBox("CardPlate", cardVis.transform, Vector3.zero, new Vector3(1.15f, 0.72f, 0.12f), new Color(1f, 0.84f, 0.14f));
+            DestroyCollider(cardBody);
+            cardBody.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.84f, 0.14f), 0.65f, 0.45f, true);
+            GameObject stripe = MakeBox("MagStripe", cardVis.transform, new Vector3(0f, 0.16f, 0f), new Vector3(1.17f, 0.16f, 0.14f), new Color(0.12f, 0.14f, 0.20f));
+            DestroyCollider(stripe);
+            GameObject chip = MakeBox("Chip", cardVis.transform, new Vector3(-0.28f, -0.10f, 0f), new Vector3(0.24f, 0.20f, 0.15f), new Color(0.22f, 0.92f, 1f));
+            DestroyCollider(chip);
+
+            KeycardPickup pickup = keyObj.AddComponent<KeycardPickup>();
+            pickup.Configure(mainGate, zSpec.sideWingName, cardVis.transform);
+
+            // Attach crisp dark-backed overhead LOCKED! signboard to the Main Gate
+            if (mainGate != null)
+            {
+                string hint = zSpec.sideWingOnRight
+                    ? $"KEYCARD IN EAST WING ->"
+                    : $"<- KEYCARD IN WEST WING";
+                TextMesh gateTm = BuildCrispWorldSignboard(mainGate.transform, "KeycardGateSign", new Vector3(0f, 2.75f, -0.55f),
+                    Quaternion.Euler(54f, 0f, 0f), "LOCKED!\n" + hint, new Color(1f, 0.92f, 0.30f), new Color(0.95f, 0.24f, 0.24f), 5.6f, 1.35f);
+                mainGate.ConfigureKeycardRequirement(hint, gateTm);
+            }
+        }
+
+        /// <summary>Creates a razor-sharp high-res 3D signboard (dark navy backing + colored trim + crisp high-DPI text).</summary>
+        private static TextMesh BuildCrispWorldSignboard(Transform parent, string name, Vector3 localPos, Quaternion localRot,
+            string text, Color textColor, Color borderColor, float width, float height)
+        {
+            GameObject board = new GameObject(name);
+            board.transform.SetParent(parent, false);
+            board.transform.localPosition = localPos;
+            board.transform.localRotation = localRot;
+
+            // Outer bright trim frame
+            GameObject rim = MakeBox("SignRim", board.transform, Vector3.zero, new Vector3(width + 0.16f, height + 0.16f, 0.06f), borderColor);
+            DestroyCollider(rim);
+            rim.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // Deep dark navy backing plate for 100% contrast
+            GameObject back = MakeBox("SignBack", board.transform, new Vector3(0f, 0f, -0.02f), new Vector3(width, height, 0.06f), new Color(0.05f, 0.08f, 0.15f));
+            DestroyCollider(back);
+            back.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            GameObject txtObj = new GameObject("SignText");
+            txtObj.transform.SetParent(board.transform, false);
+            txtObj.transform.localPosition = new Vector3(0f, 0f, -0.07f);
+            TextMesh tm = txtObj.AddComponent<TextMesh>();
+            tm.font = UILabel.GameFont;
+            tm.text = text;
+            tm.fontSize = 64;
+            tm.characterSize = 0.058f;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.fontStyle = FontStyle.Bold;
+            tm.color = textColor;
+            MeshRenderer mr = txtObj.GetComponent<MeshRenderer>();
+            if (mr != null && tm.font != null) mr.sharedMaterial = tm.font.material;
+            return tm;
         }
 
         private EnemyController SpawnEnemyByCode(Transform parent, string name, int code, Vector3 pos, LevelDefinitionSO def)
@@ -889,7 +1289,24 @@ namespace IronKnuckle
                 if (gate != null) gate.RegisterEnemy(ec);
             }
 
-            LootPickup.SpawnRuntimeCash(new Vector3(zSpec.centerX, 0.45f, zoneIdx == 0 ? 7.5f : zStart + 4.2f), 15 + def.levelNumber * 4);
+            LootPickup.SpawnRuntimeCash(new Vector3(zSpec.centerX, 0.45f, zoneIdx == 0 ? 7.5f : zStart + 4.2f), 6 + def.levelNumber * 2);
+
+            // Spawn exciting rotating 3D World Powerups across rooms so gameplay stays dynamic!
+            float pX = zSpec.centerX + ((zoneIdx % 2 == 0) ? 2.1f : -2.1f);
+            float pZ = zoneIdx == 0 ? 11.2f : Mathf.Lerp(zStart, zEnd, 0.52f);
+            PowerupType[] cycle = new PowerupType[]
+            {
+                PowerupType.RageFury,
+                PowerupType.SpeedOverdrive,
+                PowerupType.ShockwaveNova,
+                PowerupType.MedkitShield
+            };
+            if (zoneIdx == 0 || zoneIdx % 2 == 0 || zSpec.hasWaveBuilding)
+            {
+                PowerupType chosen = cycle[(zoneIdx + def.levelNumber - 1) % cycle.Length];
+                PowerupPickup.SpawnInWorld(entities, new Vector3(pX, 0f, pZ), chosen);
+            }
+
             // Place Cornerman's Sponge heal + shield every 2 zones on long chapters!
             if (zoneIdx > 0 && zoneIdx % 2 == 1)
             {
@@ -934,34 +1351,85 @@ namespace IronKnuckle
 
         private static GameObject BuildFogShroud(Transform parent, string name, Vector3 pos, Vector3 scale)
         {
-            // Keep parent unscaled (1,1,1) so the world label is NEVER stretched horizontally!
+            // Build 5 sequential horizontal curtain slats (South -> North) so RoomZoneGate can
+            // sweep/roll them open smoothly in a cascading ripple wave when a new zone unlocks!
             GameObject fogRoot = new GameObject(name);
             fogRoot.transform.SetParent(parent, false);
             fogRoot.transform.position = pos;
 
-            GameObject slab = MakeBox("FogSlab", fogRoot.transform, Vector3.zero, scale, new Color(0.11f, 0.12f, 0.16f, 0.96f));
-            DestroyCollider(slab);
-            Renderer r = slab.GetComponent<Renderer>();
-            if (r != null)
+            const int slatCount = 5;
+            float slatLen = scale.z / slatCount;
+            Color fogA = new Color(0.10f, 0.12f, 0.18f);
+            Color fogB = new Color(0.13f, 0.16f, 0.24f);
+
+            for (int i = 0; i < slatCount; i++)
             {
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
+                float localZ = -scale.z * 0.5f + slatLen * (i + 0.5f);
+                GameObject slat = MakeBox($"FogSlat_{i}", fogRoot.transform,
+                    new Vector3(0f, 0f, localZ),
+                    new Vector3(scale.x, scale.y, slatLen + 0.08f),
+                    i % 2 == 0 ? fogA : fogB);
+                DestroyCollider(slat);
+                Renderer r = slat.GetComponent<Renderer>();
+                if (r != null)
+                {
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
             }
 
-            GameObject lbl = BuildWorldLabel(fogRoot.transform, new Vector3(0f, 0.25f, 0f), "CLEAR ROOM TO UNLOCK", new Color(1f, 0.92f, 0.45f), 0.11f);
-            lbl.transform.rotation = Quaternion.Euler(63f, 0f, 0f);
+            // Glowing South leading edge trim strip on the Fog Curtain
+            GameObject edge = MakeBox("FogLeadEdge", fogRoot.transform,
+                new Vector3(0f, 0.04f, -scale.z * 0.5f + 0.15f),
+                new Vector3(scale.x, scale.y + 0.08f, 0.24f),
+                new Color(1f, 0.78f, 0.18f));
+            DestroyCollider(edge);
+            Renderer edgeR = edge.GetComponent<Renderer>();
+            if (edgeR != null)
+            {
+                edgeR.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.78f, 0.18f), 0.5f, 0f, true);
+                edgeR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+
+            BuildCrispWorldSignboard(fogRoot.transform, "FogUnlockSign", new Vector3(0f, 0.36f, -scale.z * 0.12f),
+                Quaternion.Euler(63f, 0f, 0f), "CLEAR ROOM TO UNLOCK", Color.white, new Color(1f, 0.78f, 0.16f), 5.6f, 0.95f);
             return fogRoot;
         }
 
         private static CheckpointPad BuildCheckpointPad(Transform parent, Vector3 pos, bool startReady)
         {
-            GameObject cpObj = StylizedProps.BuildWhiteOvalZone("CheckpointPad", parent, pos, 3.0f, 2.2f, new Color(0.35f, 0.92f, 1f));
-            SphereCollider trig = cpObj.AddComponent<SphereCollider>();
-            trig.isTrigger = true;
-            trig.radius = 0.55f;
+            // Clean labeled rectangular Checkpoint Floor Strip (crystal-clear purpose, never a mystery blue circle!)
+            GameObject cpRoot = new GameObject("CheckpointPad");
+            cpRoot.transform.SetParent(parent, false);
+            cpRoot.transform.position = pos;
 
-            CheckpointPad cp = cpObj.AddComponent<CheckpointPad>();
-            cp.Configure(cpObj.GetComponent<Renderer>(), startReady);
+            GameObject frame = MakeBox("PadFrame", cpRoot.transform, new Vector3(0f, 0.02f, 0f), new Vector3(2.8f, 0.04f, 1.45f), new Color(0.12f, 0.16f, 0.24f));
+            DestroyCollider(frame);
+            GameObject strip = MakeBox("PadGlow", cpRoot.transform, new Vector3(0f, 0.045f, 0f), new Vector3(2.55f, 0.03f, 1.20f), new Color(0.22f, 0.84f, 1f));
+            DestroyCollider(strip);
+
+            GameObject lblObj = new GameObject("CheckpointLabel");
+            lblObj.transform.SetParent(cpRoot.transform, false);
+            lblObj.transform.localPosition = new Vector3(0f, 0.10f, 0f);
+            lblObj.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            TextMesh tm = lblObj.AddComponent<TextMesh>();
+            tm.font = UILabel.GameFont;
+            tm.text = "CHECKPOINT";
+            tm.fontSize = 48;
+            tm.characterSize = 0.062f;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.fontStyle = FontStyle.Bold;
+            tm.color = Color.white;
+            MeshRenderer mr = lblObj.GetComponent<MeshRenderer>();
+            if (mr != null && tm.font != null) mr.sharedMaterial = tm.font.material;
+
+            SphereCollider trig = cpRoot.AddComponent<SphereCollider>();
+            trig.isTrigger = true;
+            trig.radius = 1.45f;
+
+            CheckpointPad cp = cpRoot.AddComponent<CheckpointPad>();
+            cp.Configure(strip.GetComponent<Renderer>(), startReady);
             return cp;
         }
 
@@ -992,8 +1460,6 @@ namespace IronKnuckle
 
             MakeBox("GatePillar_Left", gateRoot.transform, new Vector3(-3.0f, 1.5f, 0f), new Vector3(0.65f, 3f, 0.8f), new Color(0.28f, 0.30f, 0.36f));
             MakeBox("GatePillar_Right", gateRoot.transform, new Vector3(3.0f, 1.5f, 0f), new Vector3(0.65f, 3f, 0.8f), new Color(0.28f, 0.30f, 0.36f));
-
-            StylizedProps.BuildWhiteOvalZone("ExitOvalPad", gateRoot.transform, new Vector3(0f, 0f, -1.5f), 3.6f, 2.0f, new Color(0.45f, 1f, 0.55f));
 
             GameObject strip = MakeBox("GateFloorStrip", gateRoot.transform, new Vector3(0f, 0.03f, -0.5f), new Vector3(5.6f, 0.05f, 1.0f), new Color(0.92f, 0.22f, 0.22f));
             DestroyCollider(strip);
@@ -1032,7 +1498,8 @@ namespace IronKnuckle
             SetPrivateField(gate, "gateRenderers", rends);
             SetPrivateField(gate, "blockingCollider", blockCol);
 
-            BuildWorldLabel(gateRoot.transform, new Vector3(0f, 3.0f, 0f), $"EXIT (BEAT {bossName.ToUpper()})", new Color(1f, 0.92f, 0.32f), 0.11f);
+            BuildCrispWorldSignboard(gateRoot.transform, "ExitGateSign", new Vector3(0f, 3.15f, -0.35f),
+                Quaternion.Euler(50f, 0f, 0f), $"EXIT\nBEAT {bossName.ToUpper()}", new Color(1f, 0.92f, 0.30f), new Color(0.20f, 0.92f, 0.48f), 5.2f, 1.25f);
             return gate;
         }
 
@@ -1056,7 +1523,7 @@ namespace IronKnuckle
             rb.mass = 70f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
-            rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ | RigidbodyConstraints.FreezePositionY;
+            rb.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
 
             CharacterAnimatorRig rig = CharacterAnimatorRig.BuildHumanoidOn(player, CharacterArchetype.PlayerBoxer, new Color(0.16f, 0.62f, 0.96f), 1.08f);
 
@@ -1067,7 +1534,7 @@ namespace IronKnuckle
             trail.startWidth = 0.28f;
             trail.endWidth = 0.04f;
             trail.minVertexDistance = 0.05f;
-            Shader trailShader = Shader.Find("Sprites/Default");
+            Shader trailShader = StylizedArtFactory.SpriteShader;
             if (trailShader != null) trail.material = new Material(trailShader);
             trail.emitting = false;
 
@@ -1146,7 +1613,7 @@ namespace IronKnuckle
             Rigidbody rb = enemyObj.AddComponent<Rigidbody>();
             rb.mass = isBoss ? 180f : (data.startsArmored ? 110f : 65f);
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ | RigidbodyConstraints.FreezePositionY;
+            rb.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
 
             // Vibrant Walkers-Attack-style character jacket color!
             Color outfitCol = archetype == CharacterArchetype.StreetThug
@@ -1231,10 +1698,11 @@ namespace IronKnuckle
             {
                 basicThugData = ScriptableObject.CreateInstance<EnemyDataSO>();
                 basicThugData.displayName = "Street Thug";
-                basicThugData.maxHealth = 40f;
-                basicThugData.wakeRadius = 6.8f;
-                basicThugData.moveSpeed = 3.5f;
-                basicThugData.attackDamage = 12f;
+                basicThugData.maxHealth = 60f;
+                basicThugData.wakeRadius = 7.4f;
+                basicThugData.moveSpeed = 3.9f;
+                basicThugData.windUpTime = 0.62f;
+                basicThugData.attackDamage = 15f;
                 basicThugData.cashDropCount = 1;
                 basicThugData.cashValue = 4;
                 basicThugData.bodyColor = new Color(0.92f, 0.44f, 0.16f);
@@ -1244,11 +1712,11 @@ namespace IronKnuckle
             {
                 fastKnifeThugData = ScriptableObject.CreateInstance<EnemyDataSO>();
                 fastKnifeThugData.displayName = "Knife Thug";
-                fastKnifeThugData.maxHealth = 32f;
-                fastKnifeThugData.wakeRadius = 6.8f;
-                fastKnifeThugData.moveSpeed = 4.6f;
-                fastKnifeThugData.windUpTime = 0.48f;
-                fastKnifeThugData.attackDamage = 15f;
+                fastKnifeThugData.maxHealth = 48f;
+                fastKnifeThugData.wakeRadius = 7.6f;
+                fastKnifeThugData.moveSpeed = 5.0f;
+                fastKnifeThugData.windUpTime = 0.44f;
+                fastKnifeThugData.attackDamage = 18f;
                 fastKnifeThugData.cashDropCount = 1;
                 fastKnifeThugData.cashValue = 6;
                 fastKnifeThugData.bodyColor = new Color(0.84f, 0.22f, 0.62f);
@@ -1258,11 +1726,12 @@ namespace IronKnuckle
             {
                 armoredBouncerData = ScriptableObject.CreateInstance<EnemyDataSO>();
                 armoredBouncerData.displayName = "Armored Bouncer";
-                armoredBouncerData.maxHealth = 70f;
+                armoredBouncerData.maxHealth = 105f;
                 armoredBouncerData.startsArmored = true;
-                armoredBouncerData.wakeRadius = 6.8f;
-                armoredBouncerData.moveSpeed = 2.6f;
-                armoredBouncerData.attackDamage = 18f;
+                armoredBouncerData.armoredDamageMultiplier = 0.05f;
+                armoredBouncerData.wakeRadius = 7.6f;
+                armoredBouncerData.moveSpeed = 2.9f;
+                armoredBouncerData.attackDamage = 22f;
                 armoredBouncerData.cashDropCount = 2;
                 armoredBouncerData.cashValue = 5;
                 armoredBouncerData.bodyColor = new Color(0.24f, 0.36f, 0.62f);
@@ -1272,10 +1741,11 @@ namespace IronKnuckle
             {
                 bossKnucklesData = ScriptableObject.CreateInstance<BossDataSO>();
                 bossKnucklesData.displayName = "Knuckles";
-                bossKnucklesData.maxHealth = 220f;
-                bossKnucklesData.wakeRadius = 8.2f;
-                bossKnucklesData.moveSpeed = 3.1f;
-                bossKnucklesData.attackDamage = 20f;
+                bossKnucklesData.maxHealth = 300f;
+                bossKnucklesData.armoredDamageMultiplier = 0.05f;
+                bossKnucklesData.wakeRadius = 8.4f;
+                bossKnucklesData.moveSpeed = 3.4f;
+                bossKnucklesData.attackDamage = 24f;
                 bossKnucklesData.cashDropCount = 3;
                 bossKnucklesData.cashValue = 7;
                 bossKnucklesData.bodyColor = new Color(0.86f, 0.18f, 0.22f);
@@ -1303,18 +1773,56 @@ namespace IronKnuckle
             {
                 ironChinUpgrade = ScriptableObject.CreateInstance<UpgradeSO>();
                 ironChinUpgrade.title = "Iron Chin";
-                ironChinUpgrade.description = "+30 Max Health and immediately restore +30 HP.";
+                ironChinUpgrade.description = "+35 Max Health and immediately restore +35 HP.";
                 ironChinUpgrade.type = UpgradeType.IronChin;
                 ironChinUpgrade.color = new Color(0.2f, 0.78f, 0.38f);
             }
 
-            if (metaUpgrades == null || metaUpgrades.Length < 4)
+            if (vampireKnucklesUpgrade == null)
             {
-                metaUpgrades = new MetaUpgradeSO[4];
+                vampireKnucklesUpgrade = ScriptableObject.CreateInstance<UpgradeSO>();
+                vampireKnucklesUpgrade.title = "Vampire Knuckles";
+                vampireKnucklesUpgrade.description = "Life-Steal: Heal +12 HP on every single enemy KO!";
+                vampireKnucklesUpgrade.type = UpgradeType.VampireKnuckles;
+                vampireKnucklesUpgrade.color = new Color(0.88f, 0.16f, 0.42f);
+            }
+
+            if (thunderFistsUpgrade == null)
+            {
+                thunderFistsUpgrade = ScriptableObject.CreateInstance<UpgradeSO>();
+                thunderFistsUpgrade.title = "Thunder Fists";
+                thunderFistsUpgrade.description = "Every 4th punch blasts an Electric AoE Shockwave!";
+                thunderFistsUpgrade.type = UpgradeType.ThunderFists;
+                thunderFistsUpgrade.color = new Color(0.16f, 0.76f, 0.98f);
+            }
+
+            if (critKnucklesUpgrade == null)
+            {
+                critKnucklesUpgrade = ScriptableObject.CreateInstance<UpgradeSO>();
+                critKnucklesUpgrade.title = "Crit Knuckles";
+                critKnucklesUpgrade.description = "+22% Critical Hit Chance for devastating 2x Gold KOs!";
+                critKnucklesUpgrade.type = UpgradeType.CritKnuckles;
+                critKnucklesUpgrade.color = new Color(0.98f, 0.74f, 0.12f);
+            }
+
+            if (cashSurgeUpgrade == null)
+            {
+                cashSurgeUpgrade = ScriptableObject.CreateInstance<UpgradeSO>();
+                cashSurgeUpgrade.title = "Cash Surge";
+                cashSurgeUpgrade.description = "+30% Bonus Cash from all drops & room clears this run!";
+                cashSurgeUpgrade.type = UpgradeType.CashSurge;
+                cashSurgeUpgrade.color = new Color(0.22f, 0.86f, 0.52f);
+            }
+
+            if (metaUpgrades == null || metaUpgrades.Length < 6)
+            {
+                metaUpgrades = new MetaUpgradeSO[6];
                 metaUpgrades[0] = MakeMetaUpgrade("punch_power", "Punch Power (Gloves)", "Permanent +20% damage & evolves Gloves at Lv 2 & Lv 4!", MetaUpgradeType.PunchPower, 50, 1.5f, 0.20f, "%", true, new Color(0.95f, 0.3f, 0.22f));
                 metaUpgrades[1] = MakeMetaUpgrade("max_health", "Iron Chin (Max HP)", "Permanent +25 Max Health to survive tough turf bosses.", MetaUpgradeType.MaxHealth, 50, 1.5f, 25f, " HP", false, new Color(0.2f, 0.82f, 0.42f));
                 metaUpgrades[2] = MakeMetaUpgrade("move_speed", "Footwork (Move Speed)", "Permanent +8% movement speed to dodge boss slams.", MetaUpgradeType.MoveSpeed, 60, 1.5f, 0.08f, "%", true, new Color(0.2f, 0.75f, 0.96f));
                 metaUpgrades[3] = MakeMetaUpgrade("cash_magnet", "Debt Magnet (Cash +)", "Permanent +20% Cash earned & wider loot magnet pull.", MetaUpgradeType.CashMagnet, 75, 1.5f, 0.20f, "%", true, new Color(0.96f, 0.78f, 0.15f));
+                metaUpgrades[4] = MakeMetaUpgrade("crit_mastery", "Knockout Crit (2x)", "Permanent +6% Critical Hit chance for explosive 2x Gold KOs!", MetaUpgradeType.CritMastery, 70, 1.5f, 0.06f, "%", true, new Color(1f, 0.74f, 0.14f));
+                metaUpgrades[5] = MakeMetaUpgrade("life_steal", "Vampire Knuckles", "Permanent +5 HP Life-Steal healed on every single enemy KO!", MetaUpgradeType.LifeSteal, 80, 1.5f, 5f, " HP/KO", false, new Color(0.92f, 0.20f, 0.48f));
             }
 
             if (levelDefinitions == null || levelDefinitions.Length < 5)

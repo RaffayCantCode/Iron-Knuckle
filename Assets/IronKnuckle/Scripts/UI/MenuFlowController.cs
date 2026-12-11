@@ -1,20 +1,29 @@
 #pragma warning disable CS0649
 using System;
 using System.Collections;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace IronKnuckle
 {
     /// <summary>
-    /// Manages the complete Assignment 4 UI Screen Flow in Mobile Portrait (1080x1920):
-    /// Main Menu -> Chapters (1-5) -> Fight Shop -> Settings (AudioMixer) ->
-    /// Loading Screen -> Pause Menu -> Mock 3-Second Rewarded Ad Modal.
+    /// Drives the commercial-style Mobile Portrait UI Flow:
+    /// Shared Top Resource Bar (Hero Power / Stars / Cash) + Bottom Mobile Nav Bar (Home / Chapters / Shop / Settings)
+    /// + Home Screen (Logo + 3D Boxer Showcase + Flanking Rarity Gear Slots)
+    /// + Interactive 5-Node City Campaign Map + RPG Fight Shop + Settings + Loading + Pause + 3s Mock Ad.
     /// </summary>
     public class MenuFlowController : MonoBehaviour
     {
-        [Header("Root Panels")]
+        [Header("Shared Mobile Chrome (Top Resource Bar & Bottom Nav Bar)")]
+        [SerializeField] private GameObject topResourceBar;
+        [SerializeField] private UILabel topPowerText;
+        [SerializeField] private UILabel topStarsText;
+        [SerializeField] private UILabel topCashText;
+        [SerializeField] private GameObject bottomNavBar;
+        [SerializeField] private Image[] navTabBackgrounds; // 0=Home, 1=Chapters, 2=Shop, 3=Settings
+        [SerializeField] private GameObject shopNotifDot;
+
+        [Header("Root Screen Panels")]
         [SerializeField] private GameObject mainMenuPanel;
         [SerializeField] private GameObject levelSelectPanel;
         [SerializeField] private GameObject shopPanel;
@@ -23,25 +32,38 @@ namespace IronKnuckle
         [SerializeField] private GameObject pausePanel;
         [SerializeField] private GameObject mockAdPanel;
 
-        [Header("Main Menu Widgets")]
-        [SerializeField] private UILabel menuCashText;
+        [Header("Home Screen Widgets")]
         [SerializeField] private UILabel menuEvolutionText;
-        [SerializeField] private UILabel menuStarsText;
         [SerializeField] private UILabel playButtonLabel;
+        [SerializeField] private Image[] homeGearSlotFrames;
+        [SerializeField] private UILabel[] homeGearLevelTexts;
 
-        [Header("Level Select Widgets (5 Chapters)")]
+        [Header("Campaign Map Widgets (5 Interactive City Nodes)")]
         [SerializeField] private Button[] chapterButtons;
-        [SerializeField] private UILabel[] chapterTitleTexts;
-        [SerializeField] private UILabel[] chapterMetaTexts;
-        [SerializeField] private Image[] chapterCardBgs;
+        [SerializeField] private Image[] chapterNodeMedallions;
+        [SerializeField] private Image[] chapterNodeSelectionRings;
+        [SerializeField] private UILabel[] chapterNodeNumbers;
+        [SerializeField] private Image[] chapterNodeLockIcons;
+        [SerializeField] private Image[] chapterNodeStars; // 15 stars (3 per chapter)
+        [SerializeField] private Image[] chapterPathSegments; // 4 connectors (1->2, 2->3, 3->4, 4->5)
+        [SerializeField] private UILabel mapSelectedTitle;
+        [SerializeField] private UILabel mapSelectedMeta;
+        [SerializeField] private Button mapFightButton;
+        [SerializeField] private UILabel mapFightButtonText;
 
-        [Header("Shop Widgets (4 ScriptableObject Upgrades)")]
-        [SerializeField] private UILabel shopCashText;
+        [Header("RPG Fight Shop Widgets")]
+        [SerializeField] private UILabel shopStatHpText;
+        [SerializeField] private UILabel shopStatDmgText;
+        [SerializeField] private UILabel shopStatSpdText;
+        [SerializeField] private UILabel shopStatCashText;
         [SerializeField] private UILabel shopEvolutionBanner;
         [SerializeField] private Button[] shopBuyButtons;
+        [SerializeField] private Image[] shopSlotFrames;
+        [SerializeField] private UILabel[] shopSlotLevelBadges;
         [SerializeField] private UILabel[] shopItemTitleTexts;
         [SerializeField] private UILabel[] shopItemDescTexts;
         [SerializeField] private UILabel[] shopItemCostTexts;
+        [SerializeField] private Image[] shopLevelFillBars;
 
         [Header("Settings Sliders")]
         [SerializeField] private Slider masterSlider;
@@ -66,12 +88,23 @@ namespace IronKnuckle
         private MetaUpgradeSO[] metaUpgrades;
         private bool returnToPauseFromSettings;
         private bool returnToEndFromShop;
+        private int selectedChapterIndex; // 0..4
         private Action onAdFinishedCallback;
+
+        private static readonly Color[] DistrictNodeColors = new Color[]
+        {
+            new Color(0.18f, 0.78f, 0.42f), // Ch 1 Back Alley - Emerald
+            new Color(0.95f, 0.46f, 0.16f), // Ch 2 Underground Gym - Boxing Orange
+            new Color(0.20f, 0.62f, 0.98f), // Ch 3 Parking Garage - Electric Blue
+            new Color(0.76f, 0.24f, 0.92f), // Ch 4 Nightclub VIP - Neon Purple
+            new Color(0.98f, 0.78f, 0.16f)  // Ch 5 Penthouse - Champion Gold
+        };
 
         public void Initialize(LevelDefinitionSO[] levelDefs, MetaUpgradeSO[] upgrades)
         {
             levels = levelDefs;
             metaUpgrades = upgrades;
+            selectedChapterIndex = Mathf.Clamp(SaveManager.Data.highestUnlockedLevel - 1, 0, 4);
             BindSettingsListeners();
             RefreshAllDisplays();
         }
@@ -115,6 +148,8 @@ namespace IronKnuckle
 
         public void HideAllMenus()
         {
+            SetActive(topResourceBar, false);
+            SetActive(bottomNavBar, false);
             SetActive(mainMenuPanel, false);
             SetActive(levelSelectPanel, false);
             SetActive(shopPanel, false);
@@ -124,20 +159,46 @@ namespace IronKnuckle
             SetActive(mockAdPanel, false);
         }
 
+        private void ShowMenuChrome(int activeTabIndex)
+        {
+            SetActive(topResourceBar, true);
+            SetActive(bottomNavBar, true);
+            if (topResourceBar != null) topResourceBar.transform.SetAsLastSibling();
+            if (bottomNavBar != null) bottomNavBar.transform.SetAsLastSibling();
+
+            if (navTabBackgrounds != null)
+            {
+                for (int i = 0; i < navTabBackgrounds.Length; i++)
+                {
+                    if (navTabBackgrounds[i] == null) continue;
+                    bool isActive = (i == activeTabIndex);
+                    navTabBackgrounds[i].color = isActive
+                        ? new Color(0.98f, 0.72f, 0.14f, 1f)   // Bright Champion Gold active tab
+                        : new Color(0.14f, 0.19f, 0.28f, 0.95f); // Deep clean slate inactive tab
+                }
+            }
+            RefreshTopBar();
+        }
+
         public void ShowMainMenu()
         {
             returnToPauseFromSettings = false;
             returnToEndFromShop = false;
             HideAllMenus();
             SetActive(mainMenuPanel, true);
+            ShowMenuChrome(0);
             RefreshMainMenu();
         }
 
         public void ShowLevelSelect()
         {
             SfxPlayer.Play(SfxType.ButtonClick);
+            returnToPauseFromSettings = false;
+            returnToEndFromShop = false;
+            selectedChapterIndex = Mathf.Clamp(SaveManager.Data.highestUnlockedLevel - 1, 0, 4);
             HideAllMenus();
             SetActive(levelSelectPanel, true);
+            ShowMenuChrome(1);
             RefreshLevelSelect();
         }
 
@@ -148,6 +209,12 @@ namespace IronKnuckle
             if (!fromEndScreen) HideAllMenus();
             SetActive(shopPanel, true);
             if (shopPanel != null) shopPanel.transform.SetAsLastSibling();
+            if (!fromEndScreen) ShowMenuChrome(2);
+            else
+            {
+                SetActive(topResourceBar, true);
+                if (topResourceBar != null) topResourceBar.transform.SetAsLastSibling();
+            }
             RefreshShop();
         }
 
@@ -155,7 +222,11 @@ namespace IronKnuckle
         {
             SfxPlayer.Play(SfxType.ButtonClick);
             SetActive(shopPanel, false);
-            if (!returnToEndFromShop)
+            if (returnToEndFromShop)
+            {
+                SetActive(topResourceBar, false);
+            }
+            else
             {
                 ShowMainMenu();
             }
@@ -168,6 +239,7 @@ namespace IronKnuckle
             if (!fromPause) HideAllMenus();
             SetActive(settingsPanel, true);
             if (settingsPanel != null) settingsPanel.transform.SetAsLastSibling();
+            if (!fromPause) ShowMenuChrome(3);
             BindSettingsListeners();
         }
 
@@ -185,24 +257,12 @@ namespace IronKnuckle
             }
         }
 
-        public void ShowPausePanel()
-        {
-            SetActive(pausePanel, true);
-            if (pausePanel != null) pausePanel.transform.SetAsLastSibling();
-        }
-
-        public void HidePausePanel()
-        {
-            SetActive(pausePanel, false);
-            SetActive(settingsPanel, false);
-        }
-
-        public void ShowLoadingScreen(string title, string tip)
+        public void ShowLoadingScreen(string chapterTitle, string tip)
         {
             HideAllMenus();
             SetActive(loadingPanel, true);
             if (loadingPanel != null) loadingPanel.transform.SetAsLastSibling();
-            if (loadingTitleText != null) loadingTitleText.text = title;
+            if (loadingTitleText != null) loadingTitleText.text = chapterTitle;
             if (loadingTipText != null) loadingTipText.text = tip;
             if (loadingFillBar != null) loadingFillBar.fillAmount = 0f;
         }
@@ -212,35 +272,44 @@ namespace IronKnuckle
             if (loadingFillBar != null) loadingFillBar.fillAmount = Mathf.Clamp01(normalized);
         }
 
-        // ---------------------------------------------------------------- Mock 3-Second Rewarded Ad (A4 Req 6)
+        public void ShowPausePanel() => ShowPauseMenu(true);
+        public void HidePausePanel() => ShowPauseMenu(false);
+
+        public void ShowPauseMenu(bool show)
+        {
+            SetActive(pausePanel, show);
+            if (show && pausePanel != null) pausePanel.transform.SetAsLastSibling();
+        }
 
         public void ShowMockRewardedAd(Action onCompleted)
         {
             onAdFinishedCallback = onCompleted;
             SetActive(mockAdPanel, true);
             if (mockAdPanel != null) mockAdPanel.transform.SetAsLastSibling();
-            StartCoroutine(MockAdCountdownRoutine());
+            StopCoroutine(nameof(MockAdCountdownRoutine));
+            StartCoroutine(nameof(MockAdCountdownRoutine));
         }
 
         private IEnumerator MockAdCountdownRoutine()
         {
             if (adClaimCloseButton != null) adClaimCloseButton.interactable = false;
-            if (adClaimButtonText != null) adClaimButtonText.text = "WATCHING AD...";
+            if (adClaimButtonText != null) adClaimButtonText.text = "WATCHING SPONSOR...";
 
             float duration = 3.0f;
             float elapsed = 0f;
             while (elapsed < duration)
             {
                 elapsed += Time.unscaledDeltaTime;
-                float rem = Mathf.Max(0f, duration - elapsed);
-                if (adCountdownText != null) adCountdownText.text = $"REWARD IN {Mathf.CeilToInt(rem)}s...";
-                if (adProgressBar != null) adProgressBar.fillAmount = Mathf.Clamp01(elapsed / duration);
+                float pct = Mathf.Clamp01(elapsed / duration);
+                int secLeft = Mathf.CeilToInt(duration - elapsed);
+                if (adCountdownText != null) adCountdownText.text = $"REWARD IN {Mathf.Max(1, secLeft)}s...";
+                if (adProgressBar != null) adProgressBar.fillAmount = pct;
                 yield return null;
             }
 
             if (adCountdownText != null) adCountdownText.text = "2x CASH REWARD READY!";
             if (adProgressBar != null) adProgressBar.fillAmount = 1f;
-            if (adClaimButtonText != null) adClaimButtonText.text = "CLAIM 2x CASH & CLOSE";
+            if (adClaimButtonText != null) adClaimButtonText.text = "CLAIM 2x CASH!";
             if (adClaimCloseButton != null)
             {
                 adClaimCloseButton.interactable = true;
@@ -253,24 +322,60 @@ namespace IronKnuckle
             }
         }
 
-        // ---------------------------------------------------------------- Refreshers
-
+        // ====================================================================
+        // DISPLAY REFRESHERS
+        // ====================================================================
         public void RefreshAllDisplays()
         {
+            RefreshTopBar();
             RefreshMainMenu();
             RefreshLevelSelect();
             RefreshShop();
         }
 
+        private void RefreshTopBar()
+        {
+            if (topPowerText != null) topPowerText.text = $"{SaveManager.GetHeroPower()}";
+            if (topStarsText != null) topStarsText.text = $"{SaveManager.GetTotalStars()} / 15";
+            if (topCashText != null) topCashText.text = $"${SaveManager.Data.totalCash}";
+            if (shopNotifDot != null) shopNotifDot.SetActive(SaveManager.CanAffordAnyUpgrade(metaUpgrades));
+        }
+
+        public static Color GetRarityColor(int level)
+        {
+            if (level >= 5) return new Color(1.00f, 0.78f, 0.14f); // Legendary Gold
+            if (level >= 3) return new Color(0.74f, 0.32f, 0.98f); // Epic Purple
+            if (level >= 1) return new Color(0.20f, 0.74f, 1.00f); // Rare Cyan-Blue
+            return new Color(0.54f, 0.60f, 0.70f);                 // Common Steel
+        }
+
         public void RefreshMainMenu()
         {
-            if (menuCashText != null) menuCashText.text = $"BANK: ${SaveManager.Data.totalCash}";
+            RefreshTopBar();
             if (menuEvolutionText != null) menuEvolutionText.text = SaveManager.GetBoxerEvolutionTitle();
-            if (menuStarsText != null) menuStarsText.text = $"STARS: {SaveManager.GetTotalStars()} / 15";
             if (playButtonLabel != null)
             {
                 int highest = Mathf.Clamp(SaveManager.Data.highestUnlockedLevel, 1, 5);
-                playButtonLabel.text = $"FIGHT  (CHAPTER {highest})";
+                playButtonLabel.text = $"PLAY  CH {highest}";
+            }
+
+            MetaUpgradeType[] slotTypes = new MetaUpgradeType[]
+            {
+                MetaUpgradeType.PunchPower, MetaUpgradeType.MaxHealth,
+                MetaUpgradeType.MoveSpeed, MetaUpgradeType.CashMagnet
+            };
+
+            for (int i = 0; i < 4; i++)
+            {
+                int lv = SaveManager.GetUpgradeLevel(slotTypes[i]);
+                if (homeGearSlotFrames != null && i < homeGearSlotFrames.Length && homeGearSlotFrames[i] != null)
+                {
+                    homeGearSlotFrames[i].color = GetRarityColor(lv);
+                }
+                if (homeGearLevelTexts != null && i < homeGearLevelTexts.Length && homeGearLevelTexts[i] != null)
+                {
+                    homeGearLevelTexts[i].text = $"LV {lv}";
+                }
             }
         }
 
@@ -279,52 +384,140 @@ namespace IronKnuckle
             if (levels == null || chapterButtons == null) return;
             int unlockedUpTo = SaveManager.Data.highestUnlockedLevel;
 
+            // Color connecting trail segments on the city map
+            if (chapterPathSegments != null)
+            {
+                for (int s = 0; s < chapterPathSegments.Length; s++)
+                {
+                    if (chapterPathSegments[s] == null) continue;
+                    bool pathUnlocked = (s + 2) <= unlockedUpTo;
+                    chapterPathSegments[s].color = pathUnlocked
+                        ? new Color(1f, 0.84f, 0.22f, 0.95f)
+                        : new Color(0.32f, 0.36f, 0.44f, 0.65f);
+                }
+            }
+
             for (int i = 0; i < chapterButtons.Length && i < levels.Length; i++)
             {
                 LevelDefinitionSO def = levels[i];
                 int lvlNum = def.levelNumber;
                 bool unlocked = lvlNum <= unlockedUpTo;
+                bool isSelected = (i == selectedChapterIndex);
                 int stars = SaveManager.GetBestStars(lvlNum);
 
-                if (chapterTitleTexts != null && i < chapterTitleTexts.Length && chapterTitleTexts[i] != null)
+                if (chapterNodeMedallions != null && i < chapterNodeMedallions.Length && chapterNodeMedallions[i] != null)
                 {
-                    string lockTag = unlocked ? "" : "  [LOCKED]";
-                    chapterTitleTexts[i].text = $"CH {lvlNum}: {def.chapterName.ToUpper()}{lockTag}";
+                    chapterNodeMedallions[i].color = unlocked
+                        ? DistrictNodeColors[Mathf.Clamp(i, 0, DistrictNodeColors.Length - 1)]
+                        : new Color(0.24f, 0.28f, 0.36f, 0.96f);
                 }
 
-                if (chapterMetaTexts != null && i < chapterMetaTexts.Length && chapterMetaTexts[i] != null)
+                if (chapterNodeSelectionRings != null && i < chapterNodeSelectionRings.Length && chapterNodeSelectionRings[i] != null)
                 {
-                    string starStr = new string('*', stars) + new string('-', 3 - stars);
-                    chapterMetaTexts[i].text = unlocked
-                        ? $"BOSS: {def.bossName}  |  STARS: [{starStr}]  |  REC. POWER LV {def.recommendedPowerLevel}"
-                        : $"Clear Chapter {lvlNum - 1} to unlock {def.chapterName}!";
+                    chapterNodeSelectionRings[i].gameObject.SetActive(isSelected);
+                    chapterNodeSelectionRings[i].color = unlocked
+                        ? new Color(1f, 0.92f, 0.24f, 1f)
+                        : new Color(0.95f, 0.32f, 0.32f, 0.90f);
                 }
 
-                if (chapterCardBgs != null && i < chapterCardBgs.Length && chapterCardBgs[i] != null)
+                if (chapterNodeNumbers != null && i < chapterNodeNumbers.Length && chapterNodeNumbers[i] != null)
                 {
-                    chapterCardBgs[i].color = unlocked
-                        ? new Color(0.14f, 0.19f, 0.28f, 0.98f)
-                        : new Color(0.10f, 0.10f, 0.13f, 0.85f);
+                    chapterNodeNumbers[i].gameObject.SetActive(unlocked);
+                    chapterNodeNumbers[i].text = lvlNum.ToString();
+                }
+
+                if (chapterNodeLockIcons != null && i < chapterNodeLockIcons.Length && chapterNodeLockIcons[i] != null)
+                {
+                    chapterNodeLockIcons[i].gameObject.SetActive(!unlocked);
+                }
+
+                if (chapterNodeStars != null)
+                {
+                    for (int st = 0; st < 3; st++)
+                    {
+                        int sIdx = i * 3 + st;
+                        if (sIdx < chapterNodeStars.Length && chapterNodeStars[sIdx] != null)
+                        {
+                            bool earned = unlocked && st < stars;
+                            chapterNodeStars[sIdx].sprite = ProceduralUISprites.GetIcon(earned ? MobileIconType.StarFilled : MobileIconType.StarEmpty);
+                            chapterNodeStars[sIdx].color = earned
+                                ? Color.white
+                                : new Color(0.26f, 0.30f, 0.38f, 0.65f);
+                        }
+                    }
                 }
 
                 if (chapterButtons[i] != null)
                 {
-                    chapterButtons[i].interactable = unlocked;
+                    chapterButtons[i].interactable = true; // Tappable to inspect even when locked!
                     chapterButtons[i].onClick.RemoveAllListeners();
-                    int capturedLevel = lvlNum;
+                    int capturedIdx = i;
                     chapterButtons[i].onClick.AddListener(() =>
                     {
                         SfxPlayer.Play(SfxType.ButtonClick);
-                        if (GameManager.Instance != null) GameManager.Instance.StartLevel(capturedLevel);
+                        selectedChapterIndex = capturedIdx;
+                        RefreshLevelSelect();
                     });
                 }
+            }
+
+            // Update bottom Selected Chapter Drawer
+            int selIdx = Mathf.Clamp(selectedChapterIndex, 0, levels.Length - 1);
+            LevelDefinitionSO selDef = levels[selIdx];
+            bool selUnlocked = selDef.levelNumber <= unlockedUpTo;
+            int selStars = SaveManager.GetBestStars(selDef.levelNumber);
+
+            if (mapSelectedTitle != null)
+            {
+                mapSelectedTitle.text = $"CHAPTER {selDef.levelNumber}: {selDef.chapterName.ToUpper()}";
+            }
+            if (mapSelectedMeta != null)
+            {
+                mapSelectedMeta.text = selUnlocked
+                    ? $"BOSS: {selDef.bossName}  |  STARS: {selStars}/3  |  REC. POWER LV {selDef.recommendedPowerLevel}\nBOUNTY: +${selDef.clearBonusCash}  |  ENEMY SCALE: {selDef.enemyHpMultiplier:F2}x HP"
+                    : $"LOCKED — Clear Chapter {selDef.levelNumber - 1} first to unlock {selDef.chapterName}!";
+            }
+            if (mapFightButton != null)
+            {
+                mapFightButton.interactable = selUnlocked;
+                Image btnImg = mapFightButton.GetComponent<Image>();
+                if (btnImg != null)
+                {
+                    btnImg.color = selUnlocked ? new Color(0.16f, 0.84f, 0.36f) : new Color(0.32f, 0.34f, 0.40f);
+                }
+                mapFightButton.onClick.RemoveAllListeners();
+                int targetLv = selDef.levelNumber;
+                mapFightButton.onClick.AddListener(() =>
+                {
+                    SfxPlayer.Play(SfxType.ButtonClick);
+                    if (GameManager.Instance != null) GameManager.Instance.StartLevel(targetLv);
+                });
+            }
+            if (mapFightButtonText != null)
+            {
+                mapFightButtonText.text = selUnlocked ? "FIGHT!" : "LOCKED";
             }
         }
 
         public void RefreshShop()
         {
-            if (shopCashText != null) shopCashText.text = $"BANK: ${SaveManager.Data.totalCash}";
-            if (shopEvolutionBanner != null) shopEvolutionBanner.text = SaveManager.GetBoxerEvolutionTitle();
+            RefreshTopBar();
+
+            int pLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.PunchPower);
+            int hLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.MaxHealth);
+            int sLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.MoveSpeed);
+            int mLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.CashMagnet);
+
+            if (shopStatHpText != null) shopStatHpText.text = $"{100 + hLv * 25}";
+            if (shopStatDmgText != null) shopStatDmgText.text = $"{100 + pLv * 20}%";
+            if (shopStatSpdText != null) shopStatSpdText.text = $"{100 + sLv * 8}%";
+            if (shopStatCashText != null) shopStatCashText.text = $"+{mLv * 20}%";
+
+            if (shopEvolutionBanner != null)
+            {
+                string nextEvo = pLv < 2 ? "  •  NEXT EVO AT GLOVES LV 2!" : (pLv < 4 ? "  •  GOLD EVO AT GLOVES LV 4!" : "  •  MAX CHAMPION TIER!");
+                shopEvolutionBanner.text = SaveManager.GetBoxerEvolutionTitle() + nextEvo;
+            }
 
             if (metaUpgrades == null || shopBuyButtons == null) return;
             for (int i = 0; i < shopBuyButtons.Length && i < metaUpgrades.Length; i++)
@@ -335,15 +528,28 @@ namespace IronKnuckle
                 int cost = up.CostAt(lv);
                 bool canAfford = !isMax && SaveManager.Data.totalCash >= cost;
 
+                if (shopSlotFrames != null && i < shopSlotFrames.Length && shopSlotFrames[i] != null)
+                {
+                    shopSlotFrames[i].color = GetRarityColor(lv);
+                }
+                if (shopSlotLevelBadges != null && i < shopSlotLevelBadges.Length && shopSlotLevelBadges[i] != null)
+                {
+                    shopSlotLevelBadges[i].text = $"LV {lv}";
+                }
                 if (shopItemTitleTexts != null && i < shopItemTitleTexts.Length && shopItemTitleTexts[i] != null)
                 {
-                    shopItemTitleTexts[i].text = $"{up.upgradeName.ToUpper()}   (LV {lv}/{up.maxLevel})";
+                    shopItemTitleTexts[i].text = up.upgradeName.ToUpper();
                 }
                 if (shopItemDescTexts != null && i < shopItemDescTexts.Length && shopItemDescTexts[i] != null)
                 {
                     string curBonus = up.FormatBonus(lv);
                     string nextBonus = isMax ? "MAXED" : up.FormatBonus(lv + 1);
-                    shopItemDescTexts[i].text = $"{up.description}\nCurrent: {curBonus}  ->  Next: {nextBonus}";
+                    shopItemDescTexts[i].text = $"{up.description}\nNOW: {curBonus}   >>   NEXT: {nextBonus}";
+                }
+                if (shopLevelFillBars != null && i < shopLevelFillBars.Length && shopLevelFillBars[i] != null)
+                {
+                    shopLevelFillBars[i].fillAmount = (float)lv / Mathf.Max(1, up.maxLevel);
+                    shopLevelFillBars[i].color = GetRarityColor(lv);
                 }
                 if (shopItemCostTexts != null && i < shopItemCostTexts.Length && shopItemCostTexts[i] != null)
                 {
@@ -356,8 +562,8 @@ namespace IronKnuckle
                     if (btnImg != null)
                     {
                         btnImg.color = isMax
-                            ? new Color(0.28f, 0.30f, 0.36f)
-                            : (canAfford ? new Color(0.18f, 0.78f, 0.36f) : new Color(0.45f, 0.22f, 0.22f));
+                            ? new Color(0.92f, 0.72f, 0.14f)
+                            : (canAfford ? new Color(0.16f, 0.84f, 0.36f) : new Color(0.36f, 0.24f, 0.28f));
                     }
 
                     shopBuyButtons[i].onClick.RemoveAllListeners();
@@ -383,8 +589,11 @@ namespace IronKnuckle
         public void OnResetSaveClicked()
         {
             SaveManager.ResetAllProgress();
+            selectedChapterIndex = 0;
             SfxPlayer.Play(SfxType.ButtonClick);
             RefreshAllDisplays();
+            Level1Bootstrap boot = UnityEngine.Object.FindFirstObjectByType<Level1Bootstrap>();
+            if (boot != null) boot.RefreshShowcaseEvolution();
         }
 
         private static void SetActive(GameObject go, bool state)

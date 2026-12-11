@@ -96,7 +96,17 @@ namespace IronKnuckle
             }
         }
 
+        private void OnDisable()
+        {
+            ResetStick();
+        }
+
         public void OnPointerUp(PointerEventData eventData)
+        {
+            ResetStick();
+        }
+
+        private void ResetStick()
         {
             IsHeld = false;
             Value = Vector2.zero;

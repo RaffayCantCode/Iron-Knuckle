@@ -10,7 +10,7 @@ namespace IronKnuckle
     {
         public int totalCash = 0;
         public int highestUnlockedLevel = 1; // 1..5
-        public int[] upgradeLevels = new int[4]; // PunchPower, MaxHealth, MoveSpeed, CashMagnet
+        public int[] upgradeLevels = new int[6]; // PunchPower, MaxHealth, MoveSpeed, CashMagnet, CritMastery, LifeSteal
         public int[] bestStarsPerLevel = new int[5]; // 0..3 for Levels 1..5
         public int[] bestScorePerLevel = new int[5];
         public float masterVolume = 0.85f;
@@ -188,12 +188,38 @@ namespace IronKnuckle
             return "TIER 1: STREET TAPE WRAPS";
         }
 
+        /// <summary>RPG Hero Power rating shown on the Home & Shop headers (grows with every upgrade).</summary>
+        public static int GetHeroPower()
+        {
+            int p = GetUpgradeLevel(MetaUpgradeType.PunchPower);
+            int h = GetUpgradeLevel(MetaUpgradeType.MaxHealth);
+            int s = GetUpgradeLevel(MetaUpgradeType.MoveSpeed);
+            int m = GetUpgradeLevel(MetaUpgradeType.CashMagnet);
+            int c = GetUpgradeLevel(MetaUpgradeType.CritMastery);
+            int v = GetUpgradeLevel(MetaUpgradeType.LifeSteal);
+            return 100 + p * 55 + h * 45 + s * 35 + m * 30 + c * 40 + v * 40;
+        }
+
+        public static bool CanAffordAnyUpgrade(MetaUpgradeSO[] upgrades)
+        {
+            if (upgrades == null) return false;
+            int bank = Data.totalCash;
+            for (int i = 0; i < upgrades.Length; i++)
+            {
+                MetaUpgradeSO u = upgrades[i];
+                if (u == null) continue;
+                int lv = GetUpgradeLevel(u.type);
+                if (lv < u.maxLevel && bank >= u.CostAt(lv)) return true;
+            }
+            return false;
+        }
+
         private static void EnsureArraySizes(PlayerSaveData d)
         {
-            if (d.upgradeLevels == null || d.upgradeLevels.Length < 4)
+            if (d.upgradeLevels == null || d.upgradeLevels.Length < 6)
             {
-                int[] arr = new int[4];
-                if (d.upgradeLevels != null) Array.Copy(d.upgradeLevels, arr, Math.Min(d.upgradeLevels.Length, 4));
+                int[] arr = new int[6];
+                if (d.upgradeLevels != null) Array.Copy(d.upgradeLevels, arr, Math.Min(d.upgradeLevels.Length, 6));
                 d.upgradeLevels = arr;
             }
             if (d.bestStarsPerLevel == null || d.bestStarsPerLevel.Length < 5)

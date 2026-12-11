@@ -1,5 +1,5 @@
 ﻿#pragma warning disable CS0649
-using TMPro;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -7,8 +7,8 @@ using UnityEngine.UI;
 namespace IronKnuckle
 {
     /// <summary>
-    /// Mobile Portrait In-Run Kill-Milestone Upgrade popup (Mechanic Card 7) using TextMeshProUGUI.
-    /// Pauses gameplay every 4 kills and lets the player pick 1 of 3 vertical stacked boxing perks.
+    /// Mobile Portrait In-Run Kill-Milestone Perk Draft popup.
+    /// Randomly drafts 3 distinct perks from the 7-perk pool every milestone so every run feels fresh!
     /// </summary>
     public class UpgradePanel : MonoBehaviour
     {
@@ -32,35 +32,53 @@ namespace IronKnuckle
             }
         }
 
-        public void Show(UpgradeSO[] options, GameManager gm)
+        public void Show(UpgradeSO[] pool, GameManager gm)
         {
             if (rootPanel == null) rootPanel = gameObject;
             manager = gm;
-            currentOptions = options;
+
+            // Shuffle pool and draft up to 3 distinct boxing perks!
+            List<UpgradeSO> candidates = new List<UpgradeSO>();
+            if (pool != null)
+            {
+                for (int i = 0; i < pool.Length; i++)
+                {
+                    if (pool[i] != null) candidates.Add(pool[i]);
+                }
+            }
+            for (int i = candidates.Count - 1; i > 0; i--)
+            {
+                int j = Random.Range(0, i + 1);
+                UpgradeSO tmp = candidates[i];
+                candidates[i] = candidates[j];
+                candidates[j] = tmp;
+            }
+
+            int count = Mathf.Min(cardButtons != null ? cardButtons.Length : 0, candidates.Count);
+            currentOptions = new UpgradeSO[count];
+            for (int i = 0; i < count; i++) currentOptions[i] = candidates[i];
 
             rootPanel.SetActive(true);
             rootPanel.transform.SetAsLastSibling();
             popInTimer = 0f;
 
-            int count = Mathf.Min(cardButtons != null ? cardButtons.Length : 0, options != null ? options.Length : 0);
             for (int i = 0; i < count; i++)
             {
                 int idx = i;
-                UpgradeSO up = options[i];
-                if (up == null) continue;
+                UpgradeSO up = currentOptions[i];
                 int nextLvl = gm.GetUpgradeLevel(up) + 1;
 
                 if (cardHeaders != null && i < cardHeaders.Length && cardHeaders[i] != null)
                     cardHeaders[i].color = up.color;
 
                 if (cardTitles != null && i < cardTitles.Length && cardTitles[i] != null)
-                    cardTitles[i].text = $"[{i + 1}] {up.title.ToUpper()}";
+                    cardTitles[i].text = $"[{i + 1}]  {up.title.ToUpper()}";
 
                 if (cardDescriptions != null && i < cardDescriptions.Length && cardDescriptions[i] != null)
                     cardDescriptions[i].text = up.description;
 
                 if (cardLevelLabels != null && i < cardLevelLabels.Length && cardLevelLabels[i] != null)
-                    cardLevelLabels[i].text = $"RANK {nextLvl}  -  TAP OR PRESS [{i + 1}]";
+                    cardLevelLabels[i].text = $"RANK {nextLvl}   •   TAP OR PRESS [{i + 1}]";
 
                 if (cardButtons[i] != null)
                 {
@@ -84,7 +102,7 @@ namespace IronKnuckle
             {
                 popInTimer += Time.unscaledDeltaTime;
                 float t = Mathf.Clamp01(popInTimer / 0.22f);
-                float s = Mathf.Lerp(0.88f, 1f, 1f - Mathf.Pow(1f - t, 3f));
+                float s = Mathf.Lerp(0.86f, 1f, 1f - Mathf.Pow(1f - t, 3f));
                 if (cardButtons != null)
                 {
                     for (int i = 0; i < cardButtons.Length; i++)

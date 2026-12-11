@@ -13,9 +13,11 @@ namespace IronKnuckle
     {
         private static Shader cachedLitShader;
         private static Shader cachedUnlitShader;
+        private static Shader cachedSpriteShader;
         private static readonly Dictionary<string, Material> materialCache = new Dictionary<string, Material>();
         private static Texture2D ovalRingTexture;
         private static Texture2D softShadowTexture;
+        private static Texture2D hazardStripeTexture;
 
         public static Shader LitShader
         {
@@ -23,8 +25,22 @@ namespace IronKnuckle
             {
                 if (cachedLitShader == null)
                 {
-                    cachedLitShader = Shader.Find("Universal Render Pipeline/Lit");
-                    if (cachedLitShader == null) cachedLitShader = Shader.Find("Standard");
+                    Material tmpl = Resources.Load<Material>("Materials/URP_Lit_Template");
+                    if (tmpl != null) cachedLitShader = tmpl.shader;
+                }
+                if (cachedLitShader == null)
+                {
+                    var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+                    if (rp != null && rp.defaultMaterial != null) cachedLitShader = rp.defaultMaterial.shader;
+                }
+                if (cachedLitShader == null) cachedLitShader = Shader.Find("Universal Render Pipeline/Lit");
+                if (cachedLitShader == null) cachedLitShader = Shader.Find("Standard");
+                if (cachedLitShader == null)
+                {
+                    GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    Renderer r = tmp.GetComponent<Renderer>();
+                    if (r != null && r.sharedMaterial != null) cachedLitShader = r.sharedMaterial.shader;
+                    Object.DestroyImmediate(tmp);
                 }
                 return cachedLitShader;
             }
@@ -36,10 +52,28 @@ namespace IronKnuckle
             {
                 if (cachedUnlitShader == null)
                 {
-                    cachedUnlitShader = Shader.Find("Universal Render Pipeline/Unlit");
-                    if (cachedUnlitShader == null) cachedUnlitShader = Shader.Find("Sprites/Default");
+                    Material tmpl = Resources.Load<Material>("Materials/URP_Unlit_Template");
+                    if (tmpl != null) cachedUnlitShader = tmpl.shader;
                 }
+                if (cachedUnlitShader == null) cachedUnlitShader = Shader.Find("Universal Render Pipeline/Unlit");
+                if (cachedUnlitShader == null) cachedUnlitShader = SpriteShader;
                 return cachedUnlitShader;
+            }
+        }
+
+        public static Shader SpriteShader
+        {
+            get
+            {
+                if (cachedSpriteShader == null)
+                {
+                    Material tmpl = Resources.Load<Material>("Materials/Sprites_Default_Template");
+                    if (tmpl != null) cachedSpriteShader = tmpl.shader;
+                }
+                if (cachedSpriteShader == null) cachedSpriteShader = Shader.Find("Sprites/Default");
+                if (cachedSpriteShader == null) cachedSpriteShader = Shader.Find("UI/Default");
+                if (cachedSpriteShader == null) cachedSpriteShader = LitShader;
+                return cachedSpriteShader;
             }
         }
 
@@ -63,16 +97,16 @@ namespace IronKnuckle
             return mat;
         }
 
-        /// <summary>Creates a clean Walkers-Attack-style checkered tile floor material with crisp grout lines.</summary>
+        /// <summary>Creates a clean Walkers-Attack-style beveled checkered tile floor material with crisp grout & sheen.</summary>
         public static Material MakeCheckerFloorMaterial(Color tileA, Color tileB, float worldWidth, float worldLength, float tileSize = 2.0f)
         {
             int texSize = 128;
             Texture2D tex = new Texture2D(texSize, texSize, TextureFormat.RGBA32, true);
             tex.wrapMode = TextureWrapMode.Repeat;
             tex.filterMode = FilterMode.Bilinear;
-            tex.anisoLevel = 4;
+            tex.anisoLevel = 8;
 
-            Color grout = Color.Lerp(tileA, Color.black, 0.16f);
+            Color grout = Color.Lerp(tileB, new Color(0.08f, 0.09f, 0.14f), 0.32f);
             Color[] pixels = new Color[texSize * texSize];
             int half = texSize / 2;
 
@@ -80,12 +114,20 @@ namespace IronKnuckle
             {
                 for (int x = 0; x < texSize; x++)
                 {
-                    bool isBorder = (x % half == 0) || (y % half == 0);
+                    int lx = x % half;
+                    int ly = y % half;
+                    bool isBorder = (lx <= 1) || (ly <= 1);
+                    bool isHighlight = !isBorder && (lx == 2 || ly == half - 1);
+                    bool isShade = !isBorder && (lx == half - 1 || ly == 2);
+
                     bool evenX = x < half;
                     bool evenY = y < half;
-                    Color c = (evenX == evenY) ? tileA : tileB;
-                    if (isBorder) c = grout;
-                    pixels[y * texSize + x] = c;
+                    Color baseCol = (evenX == evenY) ? tileA : tileB;
+                    if (isBorder) baseCol = grout;
+                    else if (isHighlight) baseCol = Color.Lerp(baseCol, Color.white, 0.16f);
+                    else if (isShade) baseCol = Color.Lerp(baseCol, Color.black, 0.08f);
+
+                    pixels[y * texSize + x] = baseCol;
                 }
             }
             tex.SetPixels(pixels);
@@ -95,10 +137,45 @@ namespace IronKnuckle
             mat.mainTexture = tex;
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.22f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.36f);
 
             // Each texture repeat covers 2x2 tiles
             Vector2 tiling = new Vector2(worldWidth / (tileSize * 2f), worldLength / (tileSize * 2f));
+            mat.mainTextureScale = tiling;
+            if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", tiling);
+            return mat;
+        }
+
+        /// <summary>Creates a crisp yellow-and-charcoal diagonal caution hazard stripe material for Wave Doors & ramps.</summary>
+        public static Material MakeHazardStripeMaterial(float worldWidth, float worldDepth)
+        {
+            if (hazardStripeTexture == null)
+            {
+                int sz = 128;
+                hazardStripeTexture = new Texture2D(sz, sz, TextureFormat.RGBA32, true);
+                hazardStripeTexture.wrapMode = TextureWrapMode.Repeat;
+                hazardStripeTexture.filterMode = FilterMode.Bilinear;
+                Color yellow = new Color(0.98f, 0.78f, 0.12f);
+                Color dark = new Color(0.14f, 0.15f, 0.19f);
+                Color[] px = new Color[sz * sz];
+                for (int y = 0; y < sz; y++)
+                {
+                    for (int x = 0; x < sz; x++)
+                    {
+                        bool stripe = ((x + y) / 16) % 2 == 0;
+                        px[y * sz + x] = stripe ? yellow : dark;
+                    }
+                }
+                hazardStripeTexture.SetPixels(px);
+                hazardStripeTexture.Apply();
+            }
+
+            Material mat = new Material(LitShader);
+            mat.mainTexture = hazardStripeTexture;
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", hazardStripeTexture);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.25f);
+            Vector2 tiling = new Vector2(Mathf.Max(1f, worldWidth * 0.55f), Mathf.Max(1f, worldDepth * 0.55f));
             mat.mainTextureScale = tiling;
             if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", tiling);
             return mat;
@@ -152,7 +229,7 @@ namespace IronKnuckle
                 ovalRingTexture.Apply();
             }
 
-            Material mat = new Material(Shader.Find("Sprites/Default") ?? UnlitShader);
+            Material mat = new Material(SpriteShader);
             mat.mainTexture = ovalRingTexture;
             mat.color = tint;
             return mat;
@@ -181,7 +258,7 @@ namespace IronKnuckle
                 softShadowTexture.Apply();
             }
 
-            Material mat = new Material(Shader.Find("Sprites/Default") ?? UnlitShader);
+            Material mat = new Material(SpriteShader);
             mat.mainTexture = softShadowTexture;
             mat.color = Color.white;
             return mat;
@@ -208,11 +285,11 @@ namespace IronKnuckle
                 mainLight = lObj.AddComponent<Light>();
                 mainLight.type = LightType.Directional;
             }
-            mainLight.color = new Color(1.0f, 0.96f, 0.90f);
-            mainLight.intensity = 1.65f;
+            mainLight.color = new Color(1.0f, 0.96f, 0.91f);
+            mainLight.intensity = 1.72f;
             mainLight.shadows = LightShadows.Soft;
-            mainLight.shadowStrength = 0.55f;
-            mainLight.transform.rotation = Quaternion.Euler(54f, -28f, 0f);
+            mainLight.shadowStrength = 0.52f;
+            mainLight.transform.rotation = Quaternion.Euler(52f, -32f, 0f);
         }
     }
 }

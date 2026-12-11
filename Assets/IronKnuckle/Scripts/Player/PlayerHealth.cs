@@ -83,9 +83,11 @@ namespace IronKnuckle
             {
                 HasShield = false;
                 if (shieldVisual != null) shieldVisual.SetActive(false);
-                FloatingText.Spawn(transform.position + Vector3.up * 2.1f, "SHIELD BLOCKED!", new Color(0.3f, 0.9f, 1f), 1.1f);
+                FloatingText.Spawn(transform.position + Vector3.up * 2.1f, "SHIELD BLOCKED!", new Color(0.3f, 0.9f, 1f), 1.15f);
+                FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.22f, 3.0f, new Color(0.24f, 0.94f, 1f));
+                FxSpawner.Burst(transform.position + Vector3.up * 1.1f, new Color(0.28f, 0.94f, 1f), 22);
                 SfxPlayer.Play(SfxType.GuardBreak);
-                CameraFollow.Shake(0.12f, 0.15f);
+                CameraFollow.Shake(0.14f, 0.16f);
                 return;
             }
 
@@ -135,6 +137,26 @@ namespace IronKnuckle
             string msg = grantOneHitShield ? $"+{Mathf.RoundToInt(healAmount)} HP & SHIELD!" : $"+{Mathf.RoundToInt(healAmount)} HP";
             FloatingText.Spawn(transform.position + Vector3.up * 2.1f, msg, new Color(0.25f, 1f, 0.45f), 1.15f);
             FxSpawner.Burst(transform.position + Vector3.up * 1f, new Color(0.25f, 1f, 0.45f), 22);
+        }
+
+        public void Heal(float flatAmount)
+        {
+            if (IsDead || flatAmount <= 0f) return;
+            float before = CurrentHealth;
+            CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth + flatAmount);
+            float actual = CurrentHealth - before;
+            if (actual >= 1f)
+            {
+                FloatingText.Spawn(transform.position + Vector3.up * 2.15f, $"+{Mathf.RoundToInt(actual)} HP", new Color(0.28f, 1f, 0.52f), 1.05f);
+            }
+        }
+
+        public void GrantShield()
+        {
+            if (IsDead) return;
+            HasShield = true;
+            if (shieldVisual != null) shieldVisual.SetActive(true);
+            FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.2f, 2.8f, new Color(0.25f, 0.94f, 1f));
         }
 
         public void AddMaxHealth(float bonus)

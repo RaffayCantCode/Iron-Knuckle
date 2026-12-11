@@ -8,7 +8,9 @@ namespace IronKnuckle
         PunchPower = 0,
         MaxHealth = 1,
         MoveSpeed = 2,
-        CashMagnet = 3
+        CashMagnet = 3,
+        CritMastery = 4,
+        LifeSteal = 5
     }
 
     /// <summary>

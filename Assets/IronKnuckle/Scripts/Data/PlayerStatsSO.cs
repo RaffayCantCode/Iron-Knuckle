@@ -61,28 +61,28 @@ namespace IronKnuckle
         public float hookExtraReach = 0.5f;
 
         [Header("Stance-Lock (Card 3)")]
-        public float stanceSwitchCooldown = 5f;
+        public float stanceSwitchCooldown = 2.0f;
         public StanceSettings jab = new StanceSettings
         {
-            displayName = "JAB", damage = 10f, attackRate = 2.5f, knockbackSpeed = 2.5f, knockbackDuration = 0.12f,
+            displayName = "JAB", damage = 11f, attackRate = 2.35f, knockbackSpeed = 2.0f, knockbackDuration = 0.10f,
             hitAngle = 0f, maxTargets = 1, interruptsWindUp = true, breaksArmor = false, causesWallSlam = false,
             hitStop = 0.02f, cameraShake = 0.05f, color = new Color(0.2f, 0.9f, 1f)
         };
         public StanceSettings hook = new StanceSettings
         {
-            displayName = "HOOK", damage = 14f, attackRate = 1.4f, knockbackSpeed = 4f, knockbackDuration = 0.18f,
-            hitAngle = 120f, maxTargets = 5, interruptsWindUp = false, breaksArmor = false, causesWallSlam = false,
-            hitStop = 0.04f, cameraShake = 0.12f, color = new Color(1f, 0.55f, 0.1f)
+            displayName = "HOOK", damage = 13f, attackRate = 1.35f, knockbackSpeed = 5.5f, knockbackDuration = 0.20f,
+            hitAngle = 165f, maxTargets = 5, interruptsWindUp = false, breaksArmor = false, causesWallSlam = true,
+            hitStop = 0.04f, cameraShake = 0.13f, color = new Color(1f, 0.55f, 0.1f)
         };
         public StanceSettings uppercut = new StanceSettings
         {
-            displayName = "UPPERCUT", damage = 22f, attackRate = 0.9f, knockbackSpeed = 11f, knockbackDuration = 0.45f,
+            displayName = "UPPERCUT", damage = 16f, attackRate = 0.68f, knockbackSpeed = 9.5f, knockbackDuration = 0.36f,
             hitAngle = 0f, maxTargets = 1, interruptsWindUp = false, breaksArmor = true, causesWallSlam = true,
-            hitStop = 0.08f, cameraShake = 0.3f, color = new Color(1f, 0.85f, 0.15f)
+            hitStop = 0.07f, cameraShake = 0.24f, color = new Color(1f, 0.85f, 0.15f)
         };
 
         [Header("Wall Slam")]
-        public float wallSlamBonusDamage = 15f;
+        public float wallSlamBonusDamage = 10f;
         [Tooltip("Enemy must hit the wall at least this fast (m/s) to count as a slam.")]
         public float wallSlamMinSpeed = 4f;
 

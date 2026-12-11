@@ -27,27 +27,43 @@ namespace IronKnuckle
 
         public BoxingStance CurrentStance { get; private set; } = BoxingStance.Jab;
         public float CooldownRemaining { get; private set; }
-        public float CooldownDuration => stats != null ? stats.stanceSwitchCooldown : 5f;
+        public float CooldownDuration => stats != null ? Mathf.Min(stats.stanceSwitchCooldown, 2.2f) : 2.0f;
         public float CooldownNormalized => CooldownDuration > 0f ? Mathf.Clamp01(CooldownRemaining / CooldownDuration) : 0f;
         public EnemyController CurrentTarget { get; private set; }
+        public bool HasArmoredThreatNearby { get; private set; }
+        public bool HasFastKnifeThreatNearby { get; private set; }
+        public bool HasUnstoppableSlamNearby { get; private set; }
+        public int NearbyThreatCount { get; private set; }
 
         public float DamageMultiplier { get; private set; } = 1f;
         public float AttackSpeedMultiplier { get; private set; } = 1f;
+        public float VampireHealPerKill { get; private set; }
+        public float CritChance { get; private set; }
+        public int ThunderLevel { get; private set; }
+        public bool IsRageActive => rageTimer > 0f;
+        public float RageRemaining => rageTimer;
 
         private float punchTimer;
         private bool nextLeftHand;
         private Vector3 leftGloveHome;
         private Vector3 rightGloveHome;
         private Coroutine punchAnimRoutine;
+        private float rageTimer;
+        private float rageSparkTimer;
+        private int punchCounter;
 
         private void Awake()
         {
             if (leftGlove != null) leftGloveHome = leftGlove.localPosition;
             if (rightGlove != null) rightGloveHome = rightGlove.localPosition;
 
-            // Apply permanent Shop Punch Power upgrade & visible Boxer Evolution tier!
+            // Apply permanent Shop upgrades (Punch Power, Crit Mastery, Vampire Life-Steal) & Boxer Evolution tier!
             int powerLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.PunchPower);
+            int critLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.CritMastery);
+            int vampLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.LifeSteal);
             DamageMultiplier = 1f + powerLv * 0.20f;
+            CritChance = Mathf.Clamp(critLv * 0.06f, 0f, 0.75f);
+            VampireHealPerKill = vampLv * 5f;
             ApplyEvolutionVisuals();
             ApplyStanceColors();
         }
@@ -80,15 +96,33 @@ namespace IronKnuckle
                 punchTimer -= Time.deltaTime;
             }
 
+            if (rageTimer > 0f)
+            {
+                rageTimer -= Time.deltaTime;
+                rageSparkTimer -= Time.deltaTime;
+                if (rageSparkTimer <= 0f)
+                {
+                    rageSparkTimer = 0.09f;
+                    FxSpawner.Burst(transform.position + Vector3.up * 1.15f, new Color(1f, 0.28f, 0.12f), 4);
+                }
+                if (rageTimer <= 0f)
+                {
+                    rageTimer = 0f;
+                    ApplyStanceColors();
+                }
+            }
+
             StanceSettings stance = stats.GetStance(CurrentStance);
             float reach = stats.punchRange + (CurrentStance == BoxingStance.Hook ? stats.hookExtraReach : 0f);
 
+            UpdateNearbyThreatAwareness();
             CurrentTarget = FindNearestEnemy(reach);
 
             if (CurrentTarget != null && punchTimer <= 0f)
             {
                 ExecutePunch(stance, reach);
-                float rate = Mathf.Max(0.2f, stance.attackRate * AttackSpeedMultiplier);
+                float rageRate = IsRageActive ? 1.45f : 1f;
+                float rate = Mathf.Max(0.2f, stance.attackRate * AttackSpeedMultiplier * rageRate);
                 punchTimer = 1f / rate;
             }
         }
@@ -106,13 +140,14 @@ namespace IronKnuckle
             }
 
             CurrentStance = newStance;
-            CooldownRemaining = stats.stanceSwitchCooldown;
-            punchTimer = Mathf.Min(punchTimer, 0.1f); // snappy response right after switching
+            CooldownRemaining = CooldownDuration;
+            punchTimer = Mathf.Min(punchTimer, 0.08f); // snappy response right after switching
 
             StanceSettings s = stats.GetStance(CurrentStance);
             ApplyStanceColors();
             FloatingText.Spawn(transform.position + Vector3.up * 2.3f, s.displayName + " LOCK!", s.color, 1.25f);
             FxSpawner.Burst(transform.position + Vector3.up * 1.1f, s.color, 18);
+            FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.14f, 2.5f, s.color);
             SfxPlayer.Play(SfxType.StanceSwitch);
             return true;
         }
@@ -120,7 +155,7 @@ namespace IronKnuckle
         private void ApplyStanceColors()
         {
             if (stats == null) return;
-            Color c = stats.GetStance(CurrentStance).color;
+            Color c = IsRageActive ? new Color(1f, 0.22f, 0.14f) : stats.GetStance(CurrentStance).color;
             if (headbandRenderer != null) headbandRenderer.material.color = c;
             if (leftGloveRenderer != null) leftGloveRenderer.material.color = c;
             if (rightGloveRenderer != null) rightGloveRenderer.material.color = c;
@@ -128,6 +163,33 @@ namespace IronKnuckle
             {
                 punchTrail.startColor = c;
                 punchTrail.endColor = new Color(c.r, c.g, c.b, 0f);
+            }
+        }
+
+        private void UpdateNearbyThreatAwareness()
+        {
+            HasArmoredThreatNearby = false;
+            HasFastKnifeThreatNearby = false;
+            HasUnstoppableSlamNearby = false;
+            NearbyThreatCount = 0;
+
+            Vector3 myPos = transform.position;
+            myPos.y = 0f;
+            IReadOnlyList<EnemyController> all = EnemyController.ActiveEnemies;
+            for (int i = 0; i < all.Count; i++)
+            {
+                EnemyController e = all[i];
+                if (e == null || e.IsDead || e.State == EnemyState.Sleeping) continue;
+                Vector3 ePos = e.transform.position;
+                ePos.y = 0f;
+                float dist = Vector3.Distance(myPos, ePos);
+                if (dist <= 5.2f)
+                {
+                    NearbyThreatCount++;
+                    if (e.IsArmored) HasArmoredThreatNearby = true;
+                    if (e.IsFastDasher) HasFastKnifeThreatNearby = true;
+                    if (e.State == EnemyState.WindingUp && e.IsUnstoppableSlam) HasUnstoppableSlamNearby = true;
+                }
             }
         }
 
@@ -197,12 +259,20 @@ namespace IronKnuckle
             }
 
             if (punchAnimRoutine != null) StopCoroutine(punchAnimRoutine);
-            punchAnimRoutine = StartCoroutine(AnimatePunchRoutine(CurrentStance, stance.color));
+            Color fxCol = IsRageActive ? new Color(1f, 0.26f, 0.14f) : stance.color;
+            punchAnimRoutine = StartCoroutine(AnimatePunchRoutine(CurrentStance, fxCol));
+
+            punchCounter++;
+            float rageDmg = IsRageActive ? 2.0f : 1f;
+            bool isCrit = CritChance > 0f && Random.value < CritChance;
+            float critMult = isCrit ? 2.0f : 1.0f;
 
             HitResult combinedResult = HitResult.None;
+            Vector3 thunderCenter = transform.position + forward * 1.4f;
             for (int i = 0; i < targets.Count; i++)
             {
                 EnemyController enemy = targets[i];
+                if (i == 0 && enemy != null) thunderCenter = enemy.transform.position;
                 Vector3 dir = enemy.transform.position - transform.position;
                 dir.y = 0f;
                 if (dir.sqrMagnitude < 0.001f) dir = forward;
@@ -210,26 +280,39 @@ namespace IronKnuckle
 
                 HitInfo hit = new HitInfo
                 {
-                    damage = stance.damage * DamageMultiplier,
+                    damage = stance.damage * DamageMultiplier * rageDmg * critMult,
                     direction = dir,
-                    knockbackSpeed = stance.knockbackSpeed,
+                    knockbackSpeed = stance.knockbackSpeed * (isCrit ? 1.25f : 1f),
                     knockbackDuration = stance.knockbackDuration,
                     interruptsWindUp = stance.interruptsWindUp,
-                    breaksArmor = stance.breaksArmor,
+                    breaksArmor = stance.breaksArmor || (isCrit && CurrentStance == BoxingStance.Uppercut),
                     causesWallSlam = stance.causesWallSlam,
-                    wallSlamBonusDamage = stats.wallSlamBonusDamage * DamageMultiplier,
+                    wallSlamBonusDamage = stats.wallSlamBonusDamage * DamageMultiplier * rageDmg,
                     wallSlamMinSpeed = stats.wallSlamMinSpeed,
                     stance = CurrentStance
                 };
 
                 HitResult res = enemy.ReceiveHit(hit);
                 combinedResult |= res;
+
+                if (isCrit && res != HitResult.None && enemy != null)
+                {
+                    FloatingText.Spawn(enemy.transform.position + Vector3.up * 2.45f, "CRIT!", new Color(1f, 0.90f, 0.16f), 1.32f);
+                    FxSpawner.Burst(enemy.transform.position + Vector3.up * 1.2f, new Color(1f, 0.90f, 0.18f), 16);
+                }
+            }
+
+            // Thunder Fists Perk: every 4th punch unleashes an electric AoE shockwave!
+            if (ThunderLevel > 0 && combinedResult != HitResult.None && (punchCounter % 4 == 0))
+            {
+                TriggerThunderBurst(thunderCenter, 3.6f + ThunderLevel * 0.45f, 18f * ThunderLevel * DamageMultiplier * rageDmg);
             }
 
             if (combinedResult != HitResult.None)
             {
                 if (GameManager.Instance != null) GameManager.Instance.RegisterComboHit(targets.Count);
-                if (stance.cameraShake > 0f) CameraFollow.Shake(stance.cameraShake, 0.14f);
+                float shake = stance.cameraShake + (isCrit ? 0.10f : 0f);
+                if (shake > 0f) CameraFollow.Shake(shake, 0.14f);
                 if (stance.hitStop > 0f && GameManager.Instance != null) GameManager.Instance.HitStop(stance.hitStop);
             }
         }
@@ -304,6 +387,104 @@ namespace IronKnuckle
         public void MultiplyAttackSpeed(float multiplier)
         {
             AttackSpeedMultiplier *= multiplier;
+        }
+
+        public void AddVampireHeal(float amount)
+        {
+            VampireHealPerKill += Mathf.Max(0f, amount);
+        }
+
+        public void AddThunderLevel()
+        {
+            ThunderLevel++;
+        }
+
+        public void AddCritChance(float delta)
+        {
+            CritChance = Mathf.Clamp(CritChance + delta, 0f, 0.75f);
+        }
+
+        public void ActivateRageFury(float duration)
+        {
+            rageTimer = Mathf.Max(rageTimer, duration);
+            ApplyStanceColors();
+            FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.15f, 3.6f, new Color(1f, 0.28f, 0.16f));
+        }
+
+        public void TriggerShockwaveNova(float radius, float dmg)
+        {
+            Vector3 center = transform.position;
+            FxSpawner.ShockwaveRing(center + Vector3.up * 0.18f, radius, new Color(1f, 0.86f, 0.18f));
+            FxSpawner.ShockwaveRing(center + Vector3.up * 0.25f, radius * 0.72f, new Color(0.24f, 0.92f, 1f));
+            FxSpawner.Burst(center + Vector3.up * 1.1f, new Color(1f, 0.86f, 0.18f), 36);
+            CameraFollow.Shake(0.38f, 0.30f);
+
+            List<EnemyController> snapshot = new List<EnemyController>(EnemyController.ActiveEnemies);
+            int hits = 0;
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                EnemyController e = snapshot[i];
+                if (e == null || e.IsDead) continue;
+                Vector3 toE = e.transform.position - center;
+                toE.y = 0f;
+                if (toE.magnitude > radius + e.BodyRadius) continue;
+
+                Vector3 dir = toE.sqrMagnitude > 0.001f ? toE.normalized : transform.forward;
+                HitInfo shockHit = new HitInfo
+                {
+                    damage = dmg,
+                    direction = dir,
+                    knockbackSpeed = 12.5f,
+                    knockbackDuration = 0.34f,
+                    interruptsWindUp = true,
+                    breaksArmor = true,
+                    causesWallSlam = true,
+                    wallSlamBonusDamage = (stats != null ? stats.wallSlamBonusDamage : 20f) * DamageMultiplier,
+                    wallSlamMinSpeed = stats != null ? stats.wallSlamMinSpeed : 5f,
+                    stance = BoxingStance.Uppercut
+                };
+                e.ReceiveHit(shockHit);
+                hits++;
+            }
+
+            if (hits > 0 && GameManager.Instance != null)
+            {
+                GameManager.Instance.RegisterComboHit(hits);
+            }
+        }
+
+        private void TriggerThunderBurst(Vector3 center, float radius, float dmg)
+        {
+            FxSpawner.ShockwaveRing(center + Vector3.up * 0.16f, radius, new Color(0.24f, 0.90f, 1f));
+            FxSpawner.Burst(center + Vector3.up * 1.0f, new Color(0.35f, 0.94f, 1f), 18);
+            FloatingText.Spawn(center + Vector3.up * 2.5f, "THUNDER!", new Color(0.32f, 0.94f, 1f), 1.25f);
+            SfxPlayer.Play(SfxType.GuardBreak);
+
+            List<EnemyController> snapshot = new List<EnemyController>(EnemyController.ActiveEnemies);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                EnemyController e = snapshot[i];
+                if (e == null || e.IsDead) continue;
+                Vector3 toE = e.transform.position - center;
+                toE.y = 0f;
+                if (toE.magnitude > radius + e.BodyRadius) continue;
+
+                Vector3 dir = toE.sqrMagnitude > 0.001f ? toE.normalized : transform.forward;
+                HitInfo boltHit = new HitInfo
+                {
+                    damage = dmg,
+                    direction = dir,
+                    knockbackSpeed = 6.5f,
+                    knockbackDuration = 0.20f,
+                    interruptsWindUp = true,
+                    breaksArmor = false,
+                    causesWallSlam = false,
+                    wallSlamBonusDamage = 0f,
+                    wallSlamMinSpeed = 99f,
+                    stance = BoxingStance.Hook
+                };
+                e.ReceiveHit(boltHit);
+            }
         }
     }
 }

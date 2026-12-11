@@ -3,9 +3,18 @@ using UnityEngine;
 
 namespace IronKnuckle
 {
-    public enum UpgradeType { HeavyGloves, AdrenalineRush, IronChin }
+    public enum UpgradeType
+    {
+        HeavyGloves,
+        AdrenalineRush,
+        IronChin,
+        VampireKnuckles,
+        ThunderFists,
+        CritKnuckles,
+        CashSurge
+    }
 
-    /// <summary>One in-run upgrade card offered every few kills (Mechanic Card 7).</summary>
+    /// <summary>One in-run boxing perk card randomly drafted every few kills.</summary>
     [CreateAssetMenu(menuName = "Iron Knuckle/Upgrade", fileName = "Upgrade")]
     public class UpgradeSO : ScriptableObject
     {
@@ -18,22 +27,33 @@ namespace IronKnuckle
         public float damageMultiplier = 1.25f;
         public float attackSpeedMultiplier = 1.25f;
         public float moveSpeedMultiplier = 1.15f;
-        public float bonusMaxHealth = 30f;
+        public float bonusMaxHealth = 35f;
 
-        /// <summary>Applies this upgrade to the player's components.</summary>
         public void Apply(PlayerCombat combat, PlayerMovement movement, PlayerHealth health)
         {
             switch (type)
             {
                 case UpgradeType.HeavyGloves:
-                    combat.MultiplyDamage(damageMultiplier);
+                    if (combat != null) combat.MultiplyDamage(damageMultiplier);
                     break;
                 case UpgradeType.AdrenalineRush:
-                    combat.MultiplyAttackSpeed(attackSpeedMultiplier);
-                    movement.MultiplySpeed(moveSpeedMultiplier);
+                    if (combat != null) combat.MultiplyAttackSpeed(attackSpeedMultiplier);
+                    if (movement != null) movement.MultiplySpeed(moveSpeedMultiplier);
                     break;
                 case UpgradeType.IronChin:
-                    health.AddMaxHealth(bonusMaxHealth);
+                    if (health != null) health.AddMaxHealth(bonusMaxHealth);
+                    break;
+                case UpgradeType.VampireKnuckles:
+                    if (combat != null) combat.AddVampireHeal(12f);
+                    break;
+                case UpgradeType.ThunderFists:
+                    if (combat != null) combat.AddThunderLevel();
+                    break;
+                case UpgradeType.CritKnuckles:
+                    if (combat != null) combat.AddCritChance(0.22f);
+                    break;
+                case UpgradeType.CashSurge:
+                    if (GameManager.Instance != null) GameManager.Instance.AddRunCashBonus(0.30f);
                     break;
             }
         }

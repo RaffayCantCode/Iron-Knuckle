@@ -74,6 +74,7 @@ namespace IronKnuckle
         public float ComboDuration => 3.5f;
         public float ComboNormalized => Mathf.Clamp01(ComboTimer / ComboDuration);
         public float ComboCashMultiplier => ComboCount >= 15 ? 1.5f : (ComboCount >= 8 ? 1.25f : (ComboCount >= 4 ? 1.15f : 1.0f));
+        public float RunCashBonusMultiplier { get; private set; } = 1f;
         public EnemyController ActiveBoss { get; private set; }
         public bool BossDefeated { get; private set; }
         public int LastResumeFrame { get; private set; } = -1;
@@ -85,6 +86,7 @@ namespace IronKnuckle
 
         public PlayerHealth Player => playerHealth;
         public HUDController Hud => hud;
+        public PlayerHealth PlayerHealth => playerHealth;
         public MenuFlowController MenuFlow => menuFlow;
 
         private readonly Dictionary<UpgradeSO, int> upgradeLevels = new Dictionary<UpgradeSO, int>();
@@ -149,6 +151,8 @@ namespace IronKnuckle
             }
         }
 
+        public void ReturnToMainMenu() => EnterMainMenu();
+
         public void EnterMainMenu()
         {
             Time.timeScale = 1f;
@@ -167,7 +171,11 @@ namespace IronKnuckle
 
             if (upgradePanel != null) upgradePanel.Hide();
             if (endPanel != null) endPanel.Hide();
-            if (hud != null) hud.SetGameplayHudVisible(false);
+            if (hud != null)
+            {
+                hud.HideKeycardObjective();
+                hud.SetGameplayHudVisible(false);
+            }
 
             if (SceneManager.GetActiveScene().name != "MainMenu" && Application.CanStreamedLevelBeLoaded("MainMenu"))
             {
@@ -219,7 +227,11 @@ namespace IronKnuckle
 
             if (upgradePanel != null) upgradePanel.Hide();
             if (endPanel != null) endPanel.Hide();
-            if (hud != null) hud.SetGameplayHudVisible(false);
+            if (hud != null)
+            {
+                hud.HideKeycardObjective();
+                hud.SetGameplayHudVisible(false);
+            }
 
             LevelDefinitionSO def = levelBuilder != null ? levelBuilder.GetLevelDefinition(levelNumber) : null;
             string title = def != null ? $"CHAPTER {def.levelNumber}: {def.chapterName.ToUpper()}" : $"LEVEL {levelNumber}";
@@ -287,6 +299,7 @@ namespace IronKnuckle
             ComboCount = 0;
             MaxCombo = 0;
             ComboTimer = 0f;
+            RunCashBonusMultiplier = 1f;
             ActiveBoss = null;
             BossDefeated = false;
             HasCheckpoint = false;
@@ -397,10 +410,15 @@ namespace IronKnuckle
 
         // ---------------------------------------------------------------- Economy & Stats
 
+        public void AddRunCashBonus(float delta)
+        {
+            RunCashBonusMultiplier += Mathf.Max(0f, delta);
+        }
+
         public void AddCash(int amount)
         {
             if (amount <= 0) return;
-            int boosted = Mathf.RoundToInt(amount * ComboCashMultiplier);
+            int boosted = Mathf.RoundToInt(amount * ComboCashMultiplier * RunCashBonusMultiplier);
             Cash += boosted;
             if (hud != null) hud.PunchCash();
         }
@@ -439,6 +457,13 @@ namespace IronKnuckle
         public void RegisterKill(EnemyController enemy)
         {
             Kills++;
+
+            // Vampire Knuckles Perk: siphon HP back on every KO!
+            if (playerCombat != null && playerCombat.VampireHealPerKill > 0f && playerHealth != null && !playerHealth.IsDead)
+            {
+                playerHealth.Heal(playerCombat.VampireHealPerKill);
+                FxSpawner.Burst(playerHealth.transform.position + Vector3.up * 1.1f, new Color(0.95f, 0.22f, 0.45f), 10);
+            }
 
             if (enemy.IsBoss)
             {

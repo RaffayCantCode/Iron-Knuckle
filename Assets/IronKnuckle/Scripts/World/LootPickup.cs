@@ -142,9 +142,7 @@ namespace IronKnuckle
             {
                 GameObject rootObj = new GameObject("Pool_CashPickups");
                 cashPoolRoot = rootObj.transform;
-                Shader sh = Shader.Find("Universal Render Pipeline/Lit");
-                if (sh == null) sh = Shader.Find("Standard");
-                sharedCashMaterial = new Material(sh);
+                sharedCashMaterial = new Material(StylizedArtFactory.LitShader);
                 sharedCashMaterial.color = new Color(1f, 0.85f, 0.15f);
                 cashPool = new ObjectPool<LootPickup>(CreatePooledCash, cashPoolRoot, 24);
             }

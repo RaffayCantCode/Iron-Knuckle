@@ -13,6 +13,7 @@ namespace IronKnuckle
         private static Transform poolRoot;
 
         private TextMesh textMesh;
+        private TextMesh shadowMesh;
         private Color baseColor;
         private float lifetime = 0.85f;
         private float elapsed;
@@ -45,16 +46,40 @@ namespace IronKnuckle
         {
             GameObject go = new GameObject("FloatingText");
             TextMesh tm = go.AddComponent<TextMesh>();
-            tm.fontSize = 48;
+            tm.font = UILabel.GameFont;
+            tm.fontSize = 64;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.fontStyle = FontStyle.Bold;
 
             Renderer rend = go.GetComponent<Renderer>();
-            if (rend != null) rend.sortingOrder = 50;
+            if (rend != null)
+            {
+                if (tm.font != null) rend.sharedMaterial = tm.font.material;
+                rend.sortingOrder = 51;
+            }
+
+            // Crisp dark shadow duplicate behind text so popups pop over any floor tile!
+            GameObject shObj = new GameObject("Shadow");
+            shObj.transform.SetParent(go.transform, false);
+            shObj.transform.localPosition = new Vector3(0.04f, -0.05f, 0.03f);
+            TextMesh shTm = shObj.AddComponent<TextMesh>();
+            shTm.font = tm.font;
+            shTm.fontSize = 64;
+            shTm.anchor = TextAnchor.MiddleCenter;
+            shTm.alignment = TextAlignment.Center;
+            shTm.fontStyle = FontStyle.Bold;
+            shTm.color = new Color(0.02f, 0.04f, 0.08f, 0.92f);
+            Renderer shRend = shObj.GetComponent<Renderer>();
+            if (shRend != null)
+            {
+                if (tm.font != null) shRend.sharedMaterial = tm.font.material;
+                shRend.sortingOrder = 50;
+            }
 
             FloatingText ft = go.AddComponent<FloatingText>();
             ft.textMesh = tm;
+            ft.shadowMesh = shTm;
             return ft;
         }
 
@@ -65,8 +90,14 @@ namespace IronKnuckle
             transform.localScale = Vector3.one;
 
             textMesh.text = text;
-            textMesh.characterSize = 0.085f * scale;
+            textMesh.characterSize = 0.068f * scale;
             textMesh.color = color;
+            if (shadowMesh != null)
+            {
+                shadowMesh.text = text;
+                shadowMesh.characterSize = 0.068f * scale;
+                shadowMesh.color = new Color(0.02f, 0.04f, 0.08f, 0.92f);
+            }
 
             baseColor = color;
             elapsed = 0f;

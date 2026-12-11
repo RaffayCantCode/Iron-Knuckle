@@ -6,17 +6,17 @@ using UnityEngine.UI;
 namespace IronKnuckle
 {
     /// <summary>
-    /// Guaranteed-visible UI text wrapper + Adaptive Portrait/Landscape Canvas Scaler.
-    /// Uses TextMeshProUGUI when TMP Essential Resources (SDF shaders) are imported,
-    /// and seamlessly renders crisp outlined UGUI Text if TMP shaders are not yet imported,
-    /// so menus and buttons are NEVER blank.
+    /// High-clarity mobile game typography wrapper + Adaptive Portrait/Landscape Canvas Scaler.
+    /// Renders crisp, chunky cartoon-outlined & drop-shadowed bold typography with automatic
+    /// best-fit sizing so EVERY label in menus, shop, campaign map, and HUD is razor-sharp
+    /// and never clips, blurs, or goes blank.
     /// </summary>
     public class UILabel : MonoBehaviour
     {
         private TextMeshProUGUI tmpText;
         private Text legacyText;
 
-        private static Font cachedBuiltinFont;
+        private static Font cachedGameFont;
 
         public string text
         {
@@ -50,10 +50,28 @@ namespace IronKnuckle
 
         public RectTransform rectTransform => transform as RectTransform;
 
+        public static Font GameFont
+        {
+            get
+            {
+                if (cachedGameFont == null)
+                {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                    // Crisp, bold, modern geometric sans on Windows Editor & PC builds
+                    cachedGameFont = Font.CreateDynamicFontFromOSFont(
+                        new string[] { "Segoe UI Bold", "Bahnschrift", "Arial Bold", "Trebuchet MS", "Arial" }, 48);
+#endif
+                    if (cachedGameFont == null)
+                        cachedGameFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    if (cachedGameFont == null)
+                        cachedGameFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                }
+                return cachedGameFont;
+            }
+        }
+
         public static bool IsTMPReady()
         {
-            // Check Resources directly without touching TMP_Settings.instance, because
-            // TMP_Settings.instance pops open TMP_PackageResourceImporterWindow during Play Mode!
             if (Resources.Load("TMP Settings") == null) return false;
             return Shader.Find("TextMeshPro/Mobile/Distance Field") != null
                 && TMP_Settings.defaultFontAsset != null;
@@ -71,6 +89,9 @@ namespace IronKnuckle
                 tmp.font = TMP_Settings.defaultFontAsset;
                 tmp.text = content;
                 tmp.fontSize = fontSize;
+                tmp.enableAutoSizing = true;
+                tmp.fontSizeMin = Mathf.Max(14f, fontSize * 0.58f);
+                tmp.fontSizeMax = fontSize;
                 tmp.fontStyle = FontStyles.Bold;
                 tmp.color = color;
                 tmp.alignment = ToTmpAlign(anchor);
@@ -80,18 +101,16 @@ namespace IronKnuckle
             }
             else
             {
-                if (cachedBuiltinFont == null)
-                {
-                    cachedBuiltinFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                    if (cachedBuiltinFont == null) cachedBuiltinFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
-                    if (cachedBuiltinFont == null) cachedBuiltinFont = Font.CreateDynamicFontFromOSFont("Arial", 32);
-                }
-
                 Text txt = go.AddComponent<Text>();
-                txt.font = cachedBuiltinFont;
+                txt.font = GameFont;
                 txt.text = content;
-                txt.fontSize = Mathf.RoundToInt(fontSize * 0.86f);
+                int maxSz = Mathf.Clamp(Mathf.RoundToInt(fontSize * 1.04f), 16, 84);
+                txt.fontSize = maxSz;
+                txt.resizeTextForBestFit = true;
+                txt.resizeTextMinSize = Mathf.Max(14, Mathf.RoundToInt(maxSz * 0.62f));
+                txt.resizeTextMaxSize = maxSz;
                 txt.fontStyle = FontStyle.Bold;
+                txt.lineSpacing = 1.12f;
                 txt.alignment = anchor;
                 txt.color = color;
                 txt.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -99,9 +118,14 @@ namespace IronKnuckle
 
                 if (addOutline)
                 {
+                    // Chunky mobile-game comic outline + 3D drop shadow for instant legibility over any background!
                     Outline outline = go.AddComponent<Outline>();
-                    outline.effectColor = new Color(0f, 0f, 0f, 0.82f);
-                    outline.effectDistance = new Vector2(2f, -2f);
+                    outline.effectColor = new Color(0.02f, 0.04f, 0.09f, 0.94f);
+                    outline.effectDistance = new Vector2(2.2f, -2.2f);
+
+                    Shadow shadow = go.AddComponent<Shadow>();
+                    shadow.effectColor = new Color(0.01f, 0.02f, 0.06f, 0.85f);
+                    shadow.effectDistance = new Vector2(0f, -4.0f);
                 }
 
                 label.legacyText = txt;
@@ -157,7 +181,6 @@ namespace IronKnuckle
             lastW = Screen.width;
             lastH = Screen.height;
             if (scaler == null) return;
-            // Portrait (mobile): 0.5 balanced match; Landscape (PC / wide Game View): 1.0 height match so 1920px stack never clips!
             scaler.matchWidthOrHeight = (lastW > lastH) ? 1.0f : 0.5f;
         }
     }

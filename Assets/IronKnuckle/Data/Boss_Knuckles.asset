@@ -13,19 +13,19 @@ MonoBehaviour:
   m_Name: Boss_Knuckles
   m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.BossDataSO
   displayName: Mini-Boss 'Knuckles'
-  maxHealth: 220
+  maxHealth: 300
   startsArmored: 0
-  armoredDamageMultiplier: 0.15
+  armoredDamageMultiplier: 0.05
   knockbackMultiplier: 0.35
   wakeRadius: 9
   alertRadius: 7
-  moveSpeed: 3.1
+  moveSpeed: 3.4
   turnSpeed: 540
   repathInterval: 0.2
   attackRange: 2.1
   hitRadius: 2.6
   windUpTime: 0.5
-  attackDamage: 20
+  attackDamage: 24
   attackCooldown: 1.2
   recoverTime: 0.45
   staggerTime: 0.8

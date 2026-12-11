@@ -59,6 +59,11 @@ namespace IronKnuckle
         [SerializeField] private GameObject hintPanel;
         [SerializeField] private Image hurtFlashOverlay;
 
+        [Header("Keycard / Backtrack Objective Tracker")]
+        [SerializeField] private GameObject keycardObjectiveRoot;
+        [SerializeField] private Image keycardObjectiveBg;
+        [SerializeField] private UILabel keycardObjectiveText;
+
         private float bannerTimer;
         private float hintTimer;
         private float hurtAlpha;
@@ -71,6 +76,7 @@ namespace IronKnuckle
 
             if (bossBarRoot != null) bossBarRoot.SetActive(false);
             if (bannerText != null) bannerText.gameObject.SetActive(false);
+            if (keycardObjectiveRoot != null) keycardObjectiveRoot.SetActive(false);
             if (hintPanel != null && Application.isPlaying && hintTimer <= 0f) hintPanel.SetActive(false);
         }
 
@@ -215,17 +221,43 @@ namespace IronKnuckle
         private void UpdateComboHud()
         {
             if (comboRoot == null || GameManager.Instance == null) return;
+
+            bool rage = playerCombat != null && playerCombat.IsRageActive;
+            PlayerMovement pMove = playerHealth != null ? playerHealth.GetComponent<PlayerMovement>() : null;
+            bool speed = pMove != null && pMove.IsSpeedBoostActive;
             int combo = GameManager.Instance.ComboCount;
-            bool show = combo >= 2;
+
+            bool show = rage || speed || combo >= 2;
             if (comboRoot.activeSelf != show) comboRoot.SetActive(show);
             if (!show) return;
 
-            if (comboTimerBar != null) comboTimerBar.fillAmount = GameManager.Instance.ComboNormalized;
-            if (comboText != null)
+            if (rage)
             {
-                string bonusTag = combo >= 15 ? " (+50% $)" : (combo >= 8 ? " (+25% $)" : (combo >= 4 ? " (+15% $)" : ""));
-                comboText.text = $"{combo}x COMBO!{bonusTag}";
-                comboText.color = combo >= 15 ? new Color(1f, 0.35f, 0.25f) : (combo >= 8 ? new Color(1f, 0.78f, 0.16f) : new Color(0.42f, 0.96f, 1f));
+                if (comboTimerBar != null) comboTimerBar.fillAmount = Mathf.Clamp01(playerCombat.RageRemaining / 8.0f);
+                if (comboText != null)
+                {
+                    comboText.text = $"RAGE FURY 2x ({playerCombat.RageRemaining:0.0}s)";
+                    comboText.color = new Color(1f, 0.36f, 0.22f);
+                }
+            }
+            else if (speed)
+            {
+                if (comboTimerBar != null) comboTimerBar.fillAmount = Mathf.Clamp01(pMove.SpeedBoostRemaining / 8.0f);
+                if (comboText != null)
+                {
+                    comboText.text = $"SPEED OVERDRIVE ({pMove.SpeedBoostRemaining:0.0}s)";
+                    comboText.color = new Color(0.28f, 0.94f, 1f);
+                }
+            }
+            else
+            {
+                if (comboTimerBar != null) comboTimerBar.fillAmount = GameManager.Instance.ComboNormalized;
+                if (comboText != null)
+                {
+                    string bonusTag = combo >= 15 ? " (+50% $)" : (combo >= 8 ? " (+25% $)" : (combo >= 4 ? " (+15% $)" : ""));
+                    comboText.text = $"{combo}x COMBO!{bonusTag}";
+                    comboText.color = combo >= 15 ? new Color(1f, 0.35f, 0.25f) : (combo >= 8 ? new Color(1f, 0.78f, 0.16f) : new Color(0.42f, 0.96f, 1f));
+                }
             }
         }
 
@@ -252,9 +284,16 @@ namespace IronKnuckle
             if (playerCombat == null) return;
 
             BoxingStance active = playerCombat.CurrentStance;
-            SetStanceButtonStyle(jabBackground, active == BoxingStance.Jab, new Color(0.12f, 0.78f, 0.96f));
-            SetStanceButtonStyle(hookBackground, active == BoxingStance.Hook, new Color(0.96f, 0.52f, 0.14f));
-            SetStanceButtonStyle(uppercutBackground, active == BoxingStance.Uppercut, new Color(0.96f, 0.78f, 0.14f));
+            bool suggestUppercut = playerCombat.HasArmoredThreatNearby && active != BoxingStance.Uppercut;
+            bool suggestJab = !suggestUppercut && playerCombat.HasFastKnifeThreatNearby && active != BoxingStance.Jab;
+            bool suggestHook = !suggestUppercut && !suggestJab && playerCombat.NearbyThreatCount >= 3 && active != BoxingStance.Hook;
+            bool sluggishUppercut = !suggestUppercut && !suggestJab && !suggestHook
+                && active == BoxingStance.Uppercut && !playerCombat.HasArmoredThreatNearby && playerCombat.NearbyThreatCount >= 1;
+            float pulse = 1.0f + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 7f)) * 0.08f;
+
+            SetStanceButtonStyle(jabBackground, active == BoxingStance.Jab, new Color(0.12f, 0.78f, 0.96f), suggestJab || sluggishUppercut, pulse);
+            SetStanceButtonStyle(hookBackground, active == BoxingStance.Hook, new Color(0.96f, 0.52f, 0.14f), suggestHook || sluggishUppercut, pulse);
+            SetStanceButtonStyle(uppercutBackground, active == BoxingStance.Uppercut, new Color(0.96f, 0.78f, 0.14f), suggestUppercut, pulse);
 
             float cdNorm = playerCombat.CooldownNormalized;
             if (cooldownOverlayImages != null)
@@ -281,23 +320,62 @@ namespace IronKnuckle
 
             if (activeStanceLabel != null)
             {
-                string role = active == BoxingStance.Jab
-                    ? "JAB LOCK (INTERRUPT)"
-                    : (active == BoxingStance.Hook ? "HOOK LOCK (CROWD ARC)" : "UPPERCUT (GUARD BREAK)");
-                activeStanceLabel.text = role;
-                activeStanceLabel.color = active == BoxingStance.Jab
-                    ? new Color(0.45f, 0.92f, 1f)
-                    : (active == BoxingStance.Hook ? new Color(1f, 0.72f, 0.35f) : new Color(1f, 0.9f, 0.38f));
+                if (playerCombat.HasUnstoppableSlamNearby)
+                {
+                    activeStanceLabel.text = "HEAVY SLAM! MOVE OUT OF RING!";
+                    activeStanceLabel.color = new Color(1f, 0.44f, 0.12f);
+                }
+                else if (suggestUppercut)
+                {
+                    activeStanceLabel.text = "SHIELDED FOE -> TAP [3] UPPERCUT!";
+                    activeStanceLabel.color = new Color(1f, 0.90f, 0.24f);
+                }
+                else if (suggestJab)
+                {
+                    activeStanceLabel.text = "KNIFE THUG EVADES -> TAP [1] JAB!";
+                    activeStanceLabel.color = new Color(0.32f, 0.96f, 1f);
+                }
+                else if (suggestHook)
+                {
+                    activeStanceLabel.text = "CROWD SWARM -> TAP [2] HOOK!";
+                    activeStanceLabel.color = new Color(1f, 0.64f, 0.22f);
+                }
+                else if (sluggishUppercut)
+                {
+                    activeStanceLabel.text = "SLOW SWING -> SWITCH [1] JAB / [2] HOOK!";
+                    activeStanceLabel.color = new Color(1f, 0.78f, 0.34f);
+                }
+                else
+                {
+                    string role = active == BoxingStance.Jab
+                        ? "JAB (FAST / ANTI-KNIFE)"
+                        : (active == BoxingStance.Hook ? "HOOK (CROWD SWEEP)" : "UPPERCUT (SHIELD BREAKER)");
+                    activeStanceLabel.text = role;
+                    activeStanceLabel.color = active == BoxingStance.Jab
+                        ? new Color(0.45f, 0.92f, 1f)
+                        : (active == BoxingStance.Hook ? new Color(1f, 0.72f, 0.35f) : new Color(1f, 0.9f, 0.38f));
+                }
             }
         }
 
-        private static void SetStanceButtonStyle(Image bg, bool isSelected, Color activeColor)
+        private static void SetStanceButtonStyle(Image bg, bool isSelected, Color activeColor, bool highlightPulse, float pulseScale)
         {
             if (bg == null) return;
-            bg.color = isSelected
-                ? activeColor
-                : new Color(activeColor.r * 0.32f, activeColor.g * 0.34f, activeColor.b * 0.38f, 0.92f);
-            bg.transform.localScale = isSelected ? Vector3.one * 1.06f : Vector3.one * 0.95f;
+            if (isSelected)
+            {
+                bg.color = activeColor;
+                bg.transform.localScale = Vector3.one * 1.06f;
+            }
+            else if (highlightPulse)
+            {
+                bg.color = Color.Lerp(activeColor * 0.58f, activeColor, (pulseScale - 1f) / 0.08f);
+                bg.transform.localScale = Vector3.one * (0.98f * pulseScale);
+            }
+            else
+            {
+                bg.color = new Color(activeColor.r * 0.32f, activeColor.g * 0.34f, activeColor.b * 0.38f, 0.92f);
+                bg.transform.localScale = Vector3.one * 0.95f;
+            }
         }
 
         private void UpdateBannersAndFlash()
@@ -336,6 +414,24 @@ namespace IronKnuckle
             hintPanel.SetActive(true);
             hintText.text = message;
             hintTimer = duration;
+        }
+
+        public void ShowKeycardObjective(string message, bool hasKeycard)
+        {
+            if (keycardObjectiveRoot == null) return;
+            keycardObjectiveRoot.SetActive(true);
+            if (keycardObjectiveText != null) keycardObjectiveText.text = message;
+            if (keycardObjectiveBg != null)
+            {
+                keycardObjectiveBg.color = hasKeycard
+                    ? new Color(0.16f, 0.72f, 0.34f, 0.96f)
+                    : new Color(0.86f, 0.44f, 0.10f, 0.96f);
+            }
+        }
+
+        public void HideKeycardObjective()
+        {
+            if (keycardObjectiveRoot != null) keycardObjectiveRoot.SetActive(false);
         }
 
         public void FlashHurt()

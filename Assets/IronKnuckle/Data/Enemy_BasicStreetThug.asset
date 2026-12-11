@@ -13,19 +13,19 @@ MonoBehaviour:
   m_Name: Enemy_BasicStreetThug
   m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.EnemyDataSO
   displayName: Street Thug
-  maxHealth: 40
+  maxHealth: 60
   startsArmored: 0
-  armoredDamageMultiplier: 0.2
+  armoredDamageMultiplier: 0.05
   knockbackMultiplier: 1
-  wakeRadius: 6.8
-  alertRadius: 4.2
-  moveSpeed: 3.5
+  wakeRadius: 7.4
+  alertRadius: 4.5
+  moveSpeed: 3.9
   turnSpeed: 540
   repathInterval: 0.2
   attackRange: 1.75
   hitRadius: 2.2
-  windUpTime: 0.6
-  attackDamage: 12
+  windUpTime: 0.62
+  attackDamage: 15
   attackCooldown: 1.25
   recoverTime: 0.45
   staggerTime: 0.8
