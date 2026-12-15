@@ -1,4 +1,5 @@
 ﻿#pragma warning disable CS0649
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,11 +15,15 @@ namespace IronKnuckle
     public class EndPanel : MonoBehaviour
     {
         [SerializeField] private GameObject rootPanel;
+        [SerializeField] private GameObject victorySunburstObj;
         [SerializeField] private Image headerBanner;
         [SerializeField] private UILabel titleText;
         [SerializeField] private UILabel subtitleText;
         [SerializeField] private UILabel statsText;
         [SerializeField] private UILabel starsText;
+        [SerializeField] private Image[] bigStarImages;
+        [SerializeField] private Image[] goalCheckIcons;
+        [SerializeField] private UILabel[] goalLabels;
 
         [SerializeField] private Button watchAdButton;
         [SerializeField] private UILabel watchAdButtonText;
@@ -105,9 +110,14 @@ namespace IronKnuckle
                 rootPanel.transform.SetAsLastSibling();
             }
 
+            if (victorySunburstObj != null)
+            {
+                victorySunburstObj.SetActive(result.won);
+            }
+
             if (headerBanner != null)
             {
-                headerBanner.color = result.won ? new Color(0.14f, 0.74f, 0.34f) : new Color(0.80f, 0.18f, 0.18f);
+                headerBanner.color = result.won ? new Color(0.16f, 0.84f, 0.36f) : new Color(0.88f, 0.20f, 0.24f);
             }
 
             if (titleText != null)
@@ -117,23 +127,55 @@ namespace IronKnuckle
 
             if (subtitleText != null)
             {
-                subtitleText.text = result.won
-                    ? $"{result.chapterName} conquered! Spend your Cash in the Fight Shop before the next turf!"
-                    : "Your looted Cash was banked! Upgrade your Gloves or HP in the Fight Shop and come back stronger!";
+                if (result.won)
+                {
+                    string unlockCallout = result.levelNumber == 1 ? " NEW SHOP UPGRADE: DEBT MAGNET!"
+                        : (result.levelNumber == 2 ? " NEW SHOP UPGRADE: KNOCKOUT CRIT (2x)!"
+                            : (result.levelNumber == 3 ? " NEW SHOP UPGRADE: VAMPIRE KNUCKLES!" : ""));
+                    subtitleText.text = $"{result.chapterName} conquered!{unlockCallout}";
+                }
+                else
+                {
+                    subtitleText.text = "Your Cash was banked! Upgrade in the Fight Shop and strike back!";
+                }
             }
 
             RefreshStatsText(result, false, 0);
 
+            // Illustrated 3-Star Medallions + Clean Icon Goal Rows (zero ASCII placeholders!)
+            bool[] goalMet = new bool[] { result.starTime, result.starHealth, result.starInterrupts };
+            string[] goalTexts = new string[]
+            {
+                $"Clear under {targetTime:0}s",
+                $"Finish above {Mathf.RoundToInt(targetHpPct * 100f)}% HP",
+                $"Land {targetInterrupts}+ Jab Interrupts"
+            };
+
+            if (goalCheckIcons != null && goalLabels != null)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    if (i < goalCheckIcons.Length && goalCheckIcons[i] != null)
+                    {
+                        goalCheckIcons[i].sprite = ProceduralUISprites.GetIcon(goalMet[i] ? MobileIconType.StarFilled : MobileIconType.StarEmpty);
+                        goalCheckIcons[i].color = Color.white;
+                    }
+                    if (i < goalLabels.Length && goalLabels[i] != null)
+                    {
+                        goalLabels[i].text = goalTexts[i];
+                        goalLabels[i].color = goalMet[i] ? new Color(1f, 0.92f, 0.34f) : new Color(0.74f, 0.82f, 0.94f);
+                    }
+                }
+            }
             if (starsText != null)
             {
-                string s1 = result.starTime ? "[*]" : "[ ]";
-                string s2 = result.starHealth ? "[*]" : "[ ]";
-                string s3 = result.starInterrupts ? "[*]" : "[ ]";
-                starsText.text =
-                    $"3-STAR GOALS ({result.StarCount} / 3)\n" +
-                    $"{s1} Clear under {targetTime:0}s\n" +
-                    $"{s2} Keep above {Mathf.RoundToInt(targetHpPct * 100f)}% HP\n" +
-                    $"{s3} Land {targetInterrupts}+ Jab Interrupts";
+                starsText.text = $"3-STAR GOALS  ({result.StarCount} / 3)";
+            }
+
+            StopAllCoroutines();
+            if (bigStarImages != null && bigStarImages.Length >= 3)
+            {
+                StartCoroutine(AnimateStarsRoutine(result.StarCount));
             }
 
             if (watchAdButton != null)
@@ -184,6 +226,38 @@ namespace IronKnuckle
                 if (watchAdButton != null) watchAdButton.interactable = false;
                 if (watchAdButtonText != null) watchAdButtonText.text = $"2x REWARD CLAIMED! (+${bonus})";
             });
+        }
+
+        private IEnumerator AnimateStarsRoutine(int earnedCount)
+        {
+            for (int i = 0; i < bigStarImages.Length; i++)
+            {
+                if (bigStarImages[i] == null) continue;
+                bigStarImages[i].sprite = ProceduralUISprites.GetIcon(MobileIconType.StarEmpty);
+                bigStarImages[i].transform.localScale = Vector3.one;
+            }
+
+            yield return new WaitForSecondsRealtime(0.22f);
+
+            for (int i = 0; i < Mathf.Min(earnedCount, bigStarImages.Length); i++)
+            {
+                Image star = bigStarImages[i];
+                if (star == null) continue;
+                star.sprite = ProceduralUISprites.GetIcon(MobileIconType.StarFilled);
+                SfxPlayer.Play(SfxType.UpgradeChosen);
+
+                float t = 0f;
+                while (t < 0.24f)
+                {
+                    t += Time.unscaledDeltaTime;
+                    float u = Mathf.Clamp01(t / 0.24f);
+                    float s = u < 0.6f ? Mathf.Lerp(0.4f, 1.28f, u / 0.6f) : Mathf.Lerp(1.28f, 1.0f, (u - 0.6f) / 0.4f);
+                    star.transform.localScale = Vector3.one * s;
+                    yield return null;
+                }
+                star.transform.localScale = Vector3.one;
+                yield return new WaitForSecondsRealtime(0.10f);
+            }
         }
 
         public void Hide()

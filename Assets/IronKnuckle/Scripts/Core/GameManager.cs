@@ -194,6 +194,9 @@ namespace IronKnuckle
                 levelBuilder.ShowMainMenuShowcase(true);
             }
 
+            // Reclaim unused level meshes/assets asynchronously when back in Main Menu
+            Resources.UnloadUnusedAssets();
+
             State = GameState.MainMenu;
             if (menuFlow != null) menuFlow.ShowMainMenu();
             if (AudioManager.Instance != null) AudioManager.Instance.PlayMenuMusic();
@@ -250,23 +253,10 @@ namespace IronKnuckle
                 }
             }
 
-            // Finish smooth loading bar and construct the level world cleanly inside its own scene!
-            float elapsed = 0f;
-            float postLoadDuration = 0.45f;
-            bool built = false;
-            while (elapsed < postLoadDuration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                float pct = 0.7f + 0.3f * Mathf.Clamp01(elapsed / postLoadDuration);
-                if (!built && levelBuilder != null)
-                {
-                    levelBuilder.BuildLevelWorld(levelNumber);
-                    built = true;
-                }
-                if (menuFlow != null) menuFlow.SetLoadingProgress(pct);
-                yield return null;
-            }
-            if (!built && levelBuilder != null) levelBuilder.BuildLevelWorld(levelNumber);
+            // Build the level immediately after scene activation — zero artificial wait!
+            if (levelBuilder != null) levelBuilder.BuildLevelWorld(levelNumber);
+            if (menuFlow != null) menuFlow.SetLoadingProgress(1f);
+            yield return null;
 
             ActivateGameplayHUD(def, title, tip);
         }
@@ -315,7 +305,7 @@ namespace IronKnuckle
                 hud.BindPlayer(playerHealth, playerCombat, playerHealth != null ? playerHealth.GetComponent<PlayerInputReader>() : null);
                 hud.SetGameplayHudVisible(true);
                 hud.ShowBanner(title, def != null ? def.accentNeonColor : Color.cyan, 2.2f);
-                hud.ShowHint(tip, 5.0f);
+                if (!string.IsNullOrEmpty(tip)) hud.ShowHint(tip, 4.0f);
             }
 
             if (AudioManager.Instance != null) AudioManager.Instance.PlayCombatMusic();

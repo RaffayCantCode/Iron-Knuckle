@@ -44,6 +44,9 @@ namespace IronKnuckle
         public Transform shieldOrbitPivot;
 
         private static Mesh sharedThinRingMesh;
+        private static MaterialPropertyBlock flashPropBlock;
+        private static readonly int BaseColorPropId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorPropId = Shader.PropertyToID("_Color");
 
         private readonly List<Renderer> flashRenderers = new List<Renderer>();
         private readonly List<Color> baseColors = new List<Color>();
@@ -177,9 +180,12 @@ namespace IronKnuckle
 
         public void FlashTint(Color tint)
         {
+            if (flashPropBlock == null) flashPropBlock = new MaterialPropertyBlock();
+            flashPropBlock.SetColor(BaseColorPropId, tint);
+            flashPropBlock.SetColor(ColorPropId, tint);
             for (int i = 0; i < flashRenderers.Count; i++)
             {
-                if (flashRenderers[i] != null) flashRenderers[i].material.color = tint;
+                if (flashRenderers[i] != null) flashRenderers[i].SetPropertyBlock(flashPropBlock);
             }
         }
 
@@ -187,7 +193,7 @@ namespace IronKnuckle
         {
             for (int i = 0; i < flashRenderers.Count; i++)
             {
-                if (flashRenderers[i] != null) flashRenderers[i].material.color = baseColors[i];
+                if (flashRenderers[i] != null) flashRenderers[i].SetPropertyBlock(null);
             }
         }
 
@@ -205,12 +211,8 @@ namespace IronKnuckle
             corpse.transform.rotation = transform.rotation;
             visualRoot.SetParent(corpse.transform, true);
 
-            // Turn KO'd body pale grey like Walkers Attack's defeated figures!
-            Color koGrey = new Color(0.76f, 0.78f, 0.82f);
-            for (int i = 0; i < flashRenderers.Count; i++)
-            {
-                if (flashRenderers[i] != null) flashRenderers[i].material.color = koGrey;
-            }
+            // Turn KO'd body pale grey via MaterialPropertyBlock (zero material allocation!)
+            FlashTint(new Color(0.76f, 0.78f, 0.82f));
 
             KnockoutCorpseFX fx = corpse.AddComponent<KnockoutCorpseFX>();
             fx.Launch(knockDir);
@@ -580,10 +582,8 @@ namespace IronKnuckle
             Renderer r = go.GetComponent<Renderer>();
             if (r != null)
             {
-                r.material = new Material(StylizedArtFactory.LitShader);
-                r.material.color = col;
-                if (r.material.HasProperty("_BaseColor")) r.material.SetColor("_BaseColor", col);
-                if (r.material.HasProperty("_Smoothness")) r.material.SetFloat("_Smoothness", 0.28f);
+                // Share cached palette materials for Android SRP Batcher efficiency!
+                r.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(col, 0.34f);
 
                 if (registerFlash != null)
                 {

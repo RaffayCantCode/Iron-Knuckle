@@ -70,8 +70,7 @@ namespace IronKnuckle
 
             if (GameManager.Instance != null && GameManager.Instance.Hud != null)
             {
-                GameManager.Instance.Hud.ShowBanner("KEYCARD ACQUIRED!\nRETURN TO MAIN GATE!", new Color(1f, 0.88f, 0.20f), 2.6f);
-                GameManager.Instance.Hud.ShowKeycardObjective("KEYCARD READY! RETURN TO UNLOCK MAIN GATE!", true);
+                GameManager.Instance.Hud.ShowBanner("KEYCARD COLLECTED!", new Color(1f, 0.88f, 0.20f), 2.0f);
             }
 
             gameObject.SetActive(false);

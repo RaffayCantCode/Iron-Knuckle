@@ -28,9 +28,8 @@ namespace IronKnuckle
         private int totalInRoom;
         private bool requiresKeycard;
         private bool hasKeycard;
-        private string keycardDirectionHint = "CHECK SIDE WING FOR KEYCARD!";
-        private TextMesh overheadSign;
-        private bool promptedPlayerAtGate;
+        private Renderer statusLedRenderer;
+        private float lastPromptTime = -10f;
 
         public bool IsUnlocked => isUnlocked;
         public bool RequiresKeycard => requiresKeycard;
@@ -69,33 +68,30 @@ namespace IronKnuckle
             linkedCheckpoint = cp;
         }
 
-        public void ConfigureKeycardRequirement(string directionHint, TextMesh signMesh)
+        public void ConfigureKeycardRequirement(Renderer ledRenderer = null)
         {
             requiresKeycard = true;
             hasKeycard = false;
-            keycardDirectionHint = directionHint;
-            overheadSign = signMesh;
-            if (overheadSign != null)
+            statusLedRenderer = ledRenderer;
+            if (statusLedRenderer != null)
             {
-                overheadSign.text = "LOCKED!\n" + directionHint;
-                overheadSign.color = new Color(1f, 0.86f, 0.20f);
+                statusLedRenderer.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.18f, 0.22f), 0.5f, 0f, true);
             }
         }
 
         public void GrantKeycard()
         {
             hasKeycard = true;
-            if (overheadSign != null)
+            if (statusLedRenderer != null)
             {
-                overheadSign.text = "KEYCARD READY!\nWALK UP TO UNLOCK";
-                overheadSign.color = new Color(0.30f, 1f, 0.52f);
+                statusLedRenderer.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(0.22f, 1f, 0.45f), 0.5f, 0f, true);
             }
             if (gateRenderers != null)
             {
-                Color readyGold = new Color(1f, 0.84f, 0.16f);
+                Material readyMat = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.84f, 0.16f), 0.4f, 0.25f, true);
                 for (int i = 0; i < gateRenderers.Length; i++)
                 {
-                    if (gateRenderers[i] != null) gateRenderers[i].material.color = readyGold;
+                    if (gateRenderers[i] != null) gateRenderers[i].sharedMaterial = readyMat;
                 }
             }
         }
@@ -115,19 +111,17 @@ namespace IronKnuckle
                 if (player != null)
                 {
                     float distSq = (player.transform.position - transform.position).sqrMagnitude;
-                    if (!hasKeycard && !promptedPlayerAtGate && distSq < 6.2f * 6.2f)
+                    if (!hasKeycard && distSq < 4.6f * 4.6f && Time.time - lastPromptTime > 2.8f)
                     {
-                        promptedPlayerAtGate = true;
+                        lastPromptTime = Time.time;
                         if (GameManager.Instance.Hud != null)
                         {
-                            GameManager.Instance.Hud.ShowKeycardObjective(keycardDirectionHint, false);
-                            GameManager.Instance.Hud.ShowBanner("SECURITY GATE LOCKED!\n" + keycardDirectionHint, new Color(1f, 0.62f, 0.18f), 2.4f);
+                            GameManager.Instance.Hud.ShowBanner("LOCKED — KEYCARD NEEDED", new Color(1f, 0.68f, 0.22f), 1.9f);
                         }
                         SfxPlayer.Play(SfxType.Blocked);
                     }
                     else if (hasKeycard && distSq < 4.5f * 4.5f)
                     {
-                        // Player traversed back to the locked main gate with the Keycard!
                         UnlockRoom();
                         return;
                     }
@@ -152,20 +146,18 @@ namespace IronKnuckle
         {
             isUnlocked = true;
             if (blockingCollider != null) blockingCollider.enabled = false;
-            if (overheadSign != null)
+            if (statusLedRenderer != null)
             {
-                Transform boardRoot = overheadSign.transform.parent != null && overheadSign.transform.parent.name.Contains("Sign")
-                    ? overheadSign.transform.parent
-                    : overheadSign.transform;
-                boardRoot.gameObject.SetActive(false);
+                statusLedRenderer.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(0.2f, 0.95f, 0.45f), 0.5f, 0f, true);
             }
 
             Color unlockedGreen = new Color(0.2f, 0.95f, 0.45f);
+            Material unlockedMat = StylizedArtFactory.MakeSolidMaterial(unlockedGreen, 0.35f, 0.1f, true);
             if (gateRenderers != null)
             {
                 for (int i = 0; i < gateRenderers.Length; i++)
                 {
-                    if (gateRenderers[i] != null) gateRenderers[i].material.color = unlockedGreen;
+                    if (gateRenderers[i] != null) gateRenderers[i].sharedMaterial = unlockedMat;
                 }
             }
 

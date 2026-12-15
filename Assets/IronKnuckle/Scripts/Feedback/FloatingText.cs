@@ -1,20 +1,22 @@
 ﻿#pragma warning disable CS0649
+using TMPro;
 using UnityEngine;
 
 namespace IronKnuckle
 {
     /// <summary>
-    /// Object-Pooled 3D floating damage numbers and combat callouts (Assignment 4 Requirement 7).
-    /// Reuses TextMesh GameObjects instead of allocating new objects on every punch.
+    /// Object-Pooled 3D floating damage numbers and combat callouts using a single
+    /// TextMeshPro SDF component (half the GameObjects & razor-sharp vector text on all phones).
     /// </summary>
     public class FloatingText : MonoBehaviour
     {
         private static ObjectPool<FloatingText> pool;
         private static Transform poolRoot;
+        private static Camera cachedCam;
 
-        private TextMesh textMesh;
-        private TextMesh shadowMesh;
+        private TextMeshPro tmpMesh;
         private Color baseColor;
+        private float baseFontSize = 5.4f;
         private float lifetime = 0.85f;
         private float elapsed;
         private Vector3 floatVelocity;
@@ -23,6 +25,7 @@ namespace IronKnuckle
         {
             pool = null;
             poolRoot = null;
+            cachedCam = null;
         }
 
         public static void Spawn(Vector3 worldPos, string text, Color color, float scale = 1f)
@@ -38,48 +41,25 @@ namespace IronKnuckle
             {
                 GameObject rootObj = new GameObject("Pool_FloatingText");
                 poolRoot = rootObj.transform;
-                pool = new ObjectPool<FloatingText>(CreateTextObject, poolRoot, 24);
+                pool = new ObjectPool<FloatingText>(CreateTextObject, poolRoot, 20);
             }
         }
 
         private static FloatingText CreateTextObject()
         {
             GameObject go = new GameObject("FloatingText");
-            TextMesh tm = go.AddComponent<TextMesh>();
-            tm.font = UILabel.GameFont;
-            tm.fontSize = 64;
-            tm.anchor = TextAnchor.MiddleCenter;
-            tm.alignment = TextAlignment.Center;
-            tm.fontStyle = FontStyle.Bold;
-
-            Renderer rend = go.GetComponent<Renderer>();
-            if (rend != null)
-            {
-                if (tm.font != null) rend.sharedMaterial = tm.font.material;
-                rend.sortingOrder = 51;
-            }
-
-            // Crisp dark shadow duplicate behind text so popups pop over any floor tile!
-            GameObject shObj = new GameObject("Shadow");
-            shObj.transform.SetParent(go.transform, false);
-            shObj.transform.localPosition = new Vector3(0.04f, -0.05f, 0.03f);
-            TextMesh shTm = shObj.AddComponent<TextMesh>();
-            shTm.font = tm.font;
-            shTm.fontSize = 64;
-            shTm.anchor = TextAnchor.MiddleCenter;
-            shTm.alignment = TextAlignment.Center;
-            shTm.fontStyle = FontStyle.Bold;
-            shTm.color = new Color(0.02f, 0.04f, 0.08f, 0.92f);
-            Renderer shRend = shObj.GetComponent<Renderer>();
-            if (shRend != null)
-            {
-                if (tm.font != null) shRend.sharedMaterial = tm.font.material;
-                shRend.sortingOrder = 50;
-            }
+            TextMeshPro tmp = go.AddComponent<TextMeshPro>();
+            TMP_FontAsset font = UILabel.DisplayTmpFont;
+            if (font != null) tmp.font = font;
+            if (UILabel.DisplayOutlineMaterial != null) tmp.fontSharedMaterial = UILabel.DisplayOutlineMaterial;
+            tmp.fontSize = 5.4f;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.richText = false;
+            tmp.sortingOrder = 60;
 
             FloatingText ft = go.AddComponent<FloatingText>();
-            ft.textMesh = tm;
-            ft.shadowMesh = shTm;
+            ft.tmpMesh = tmp;
             return ft;
         }
 
@@ -89,15 +69,9 @@ namespace IronKnuckle
             transform.position = worldPos + new Vector3(jitter.x, 0f, jitter.y);
             transform.localScale = Vector3.one;
 
-            textMesh.text = text;
-            textMesh.characterSize = 0.068f * scale;
-            textMesh.color = color;
-            if (shadowMesh != null)
-            {
-                shadowMesh.text = text;
-                shadowMesh.characterSize = 0.068f * scale;
-                shadowMesh.color = new Color(0.02f, 0.04f, 0.08f, 0.92f);
-            }
+            tmpMesh.text = text;
+            tmpMesh.fontSize = baseFontSize * scale;
+            tmpMesh.color = color;
 
             baseColor = color;
             elapsed = 0f;
@@ -107,25 +81,26 @@ namespace IronKnuckle
 
         private void LateUpdate()
         {
-            elapsed += Time.deltaTime;
-            transform.position += floatVelocity * Time.deltaTime;
-            floatVelocity = Vector3.Lerp(floatVelocity, Vector3.up * 0.8f, Time.deltaTime * 4f);
+            float dt = Time.deltaTime;
+            elapsed += dt;
+            transform.position += floatVelocity * dt;
+            floatVelocity = Vector3.Lerp(floatVelocity, Vector3.up * 0.8f, dt * 4f);
 
-            Camera cam = Camera.main;
-            if (cam != null)
+            if (cachedCam == null) cachedCam = Camera.main;
+            if (cachedCam != null)
             {
-                transform.rotation = cam.transform.rotation;
+                transform.rotation = cachedCam.transform.rotation;
             }
 
             float t = Mathf.Clamp01(elapsed / lifetime);
             float pop = t < 0.18f ? Mathf.Lerp(0.5f, 1.2f, t / 0.18f) : Mathf.Lerp(1.2f, 0.9f, (t - 0.18f) / 0.82f);
             transform.localScale = Vector3.one * pop;
 
-            if (textMesh != null)
+            if (tmpMesh != null)
             {
                 Color c = baseColor;
-                c.a = 1f - Mathf.Pow(t, 2f);
-                textMesh.color = c;
+                c.a = 1f - t * t;
+                tmpMesh.color = c;
             }
 
             if (elapsed >= lifetime)

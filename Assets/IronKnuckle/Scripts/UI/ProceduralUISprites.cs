@@ -23,7 +23,15 @@ namespace IronKnuckle
         Play,
         Pause,
         Trophy,
-        Bolt
+        Bolt,
+        StanceJab,
+        StanceHook,
+        StanceUppercut,
+        Vampire,
+        Thunder,
+        Crit,
+        CashSurge,
+        VideoAd
     }
 
     /// <summary>
@@ -45,6 +53,8 @@ namespace IronKnuckle
         private static Sprite cartoonPillSprite;
         private static Sprite gearSlotFrameSprite;
         private static Sprite medallionSprite;
+        private static Sprite headerRibbonSprite;
+        private static Sprite victorySunburstSprite;
         private static readonly Dictionary<MobileIconType, Sprite> iconCache = new Dictionary<MobileIconType, Sprite>();
 
         public static Sprite WhiteSprite
@@ -73,6 +83,36 @@ namespace IronKnuckle
         public static Sprite CartoonPill => cartoonPillSprite ??= MakeCartoonPillSprite(128, 64);
         public static Sprite GearSlotFrame => gearSlotFrameSprite ??= MakeGearSlotFrameSprite(128);
         public static Sprite ChapterMedallion => medallionSprite ??= MakeMedallionSprite(160);
+
+        public static Sprite HeaderRibbon
+        {
+            get
+            {
+                if (headerRibbonSprite == null)
+                {
+                    Texture2D tex = Resources.Load<Texture2D>("UI/HeaderRibbon");
+                    if (tex != null)
+                        headerRibbonSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(100, 24, 100, 24));
+                    else
+                        headerRibbonSprite = RoundedButton;
+                }
+                return headerRibbonSprite;
+            }
+        }
+
+        public static Sprite VictorySunburst
+        {
+            get
+            {
+                if (victorySunburstSprite == null)
+                {
+                    Texture2D tex = Resources.Load<Texture2D>("UI/VictorySunburst");
+                    if (tex != null)
+                        victorySunburstSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                }
+                return victorySunburstSprite;
+            }
+        }
 
         public static Sprite GetIcon(MobileIconType type)
         {
@@ -106,12 +146,25 @@ namespace IronKnuckle
                 case MobileIconType.Heart: return "Icon_Heart";
                 case MobileIconType.Coin: return "Icon_Coin";
                 case MobileIconType.StarFilled: return "Icon_Star";
-                case MobileIconType.StarEmpty: return "Icon_Star";
+                case MobileIconType.StarEmpty: return "Icon_StarEmpty";
                 case MobileIconType.Keycard: return "Icon_Keycard";
                 case MobileIconType.Home: return "Icon_Home";
                 case MobileIconType.Map: return "Icon_Map";
                 case MobileIconType.Shop: return "Icon_Shop";
                 case MobileIconType.Gear: return "Icon_Gear";
+                case MobileIconType.Lock: return "Icon_Lock";
+                case MobileIconType.Play: return "Icon_Play";
+                case MobileIconType.Pause: return "Icon_Pause";
+                case MobileIconType.Trophy: return "Icon_Trophy";
+                case MobileIconType.Bolt: return "Icon_Thunder";
+                case MobileIconType.StanceJab: return "Icon_Stance_Jab";
+                case MobileIconType.StanceHook: return "Icon_Stance_Hook";
+                case MobileIconType.StanceUppercut: return "Icon_Stance_Uppercut";
+                case MobileIconType.Vampire: return "Icon_Vampire";
+                case MobileIconType.Thunder: return "Icon_Thunder";
+                case MobileIconType.Crit: return "Icon_Crit";
+                case MobileIconType.CashSurge: return "Icon_CashSurge";
+                case MobileIconType.VideoAd: return "Icon_VideoAd";
                 default: return null;
             }
         }

@@ -8,7 +8,8 @@ namespace IronKnuckle
     [Serializable]
     public class PlayerSaveData
     {
-        public int totalCash = 0;
+        public int totalCash = 100; // $100 starter cash so players can invest in starter upgrades before Chapter 1!
+        public bool starterCashGranted = true;
         public int highestUnlockedLevel = 1; // 1..5
         public int[] upgradeLevels = new int[6]; // PunchPower, MaxHealth, MoveSpeed, CashMagnet, CritMastery, LifeSteal
         public int[] bestStarsPerLevel = new int[5]; // 0..3 for Levels 1..5
@@ -74,6 +75,22 @@ namespace IronKnuckle
 
             if (cachedData == null) cachedData = new PlayerSaveData();
             EnsureArraySizes(cachedData);
+
+            // Migrate pre-update fresh saves ($0, Ch 1, 0 upgrades) to $100 starter cash once
+            if (!cachedData.starterCashGranted)
+            {
+                bool anyUpgrade = false;
+                for (int i = 0; i < cachedData.upgradeLevels.Length; i++)
+                {
+                    if (cachedData.upgradeLevels[i] > 0) { anyUpgrade = true; break; }
+                }
+                if (cachedData.totalCash == 0 && cachedData.highestUnlockedLevel <= 1 && !anyUpgrade)
+                {
+                    cachedData.totalCash = 100;
+                }
+                cachedData.starterCashGranted = true;
+                Save();
+            }
         }
 
         public static void Save()
@@ -204,10 +221,12 @@ namespace IronKnuckle
         {
             if (upgrades == null) return false;
             int bank = Data.totalCash;
+            int unlockedLv = Data.highestUnlockedLevel;
             for (int i = 0; i < upgrades.Length; i++)
             {
                 MetaUpgradeSO u = upgrades[i];
                 if (u == null) continue;
+                if (unlockedLv < u.requiredUnlockedLevel) continue;
                 int lv = GetUpgradeLevel(u.type);
                 if (lv < u.maxLevel && bank >= u.CostAt(lv)) return true;
             }

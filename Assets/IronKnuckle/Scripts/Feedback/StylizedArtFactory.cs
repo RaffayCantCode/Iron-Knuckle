@@ -15,6 +15,9 @@ namespace IronKnuckle
         private static Shader cachedUnlitShader;
         private static Shader cachedSpriteShader;
         private static readonly Dictionary<string, Material> materialCache = new Dictionary<string, Material>();
+        private static readonly Dictionary<string, Texture2D> checkerTextureCache = new Dictionary<string, Texture2D>();
+        private static Material cachedContactShadowMat;
+        private static Material cachedTrailMat;
         private static Texture2D ovalRingTexture;
         private static Texture2D softShadowTexture;
         private static Texture2D hazardStripeTexture;
@@ -97,41 +100,50 @@ namespace IronKnuckle
             return mat;
         }
 
-        /// <summary>Creates a clean Walkers-Attack-style beveled checkered tile floor material with crisp grout & sheen.</summary>
+        /// <summary>Creates a cached Walkers-Attack-style beveled checkered tile floor material with crisp grout & sheen.</summary>
         public static Material MakeCheckerFloorMaterial(Color tileA, Color tileB, float worldWidth, float worldLength, float tileSize = 2.0f)
         {
-            int texSize = 128;
-            Texture2D tex = new Texture2D(texSize, texSize, TextureFormat.RGBA32, true);
-            tex.wrapMode = TextureWrapMode.Repeat;
-            tex.filterMode = FilterMode.Bilinear;
-            tex.anisoLevel = 8;
+            Vector2 tiling = new Vector2(worldWidth / (tileSize * 2f), worldLength / (tileSize * 2f));
+            string colKey = $"{ColorUtility.ToHtmlStringRGB(tileA)}_{ColorUtility.ToHtmlStringRGB(tileB)}";
+            string matKey = $"chk_{colKey}_{tiling.x:F2}_{tiling.y:F2}";
+            if (materialCache.TryGetValue(matKey, out Material cachedMat) && cachedMat != null) return cachedMat;
 
-            Color grout = Color.Lerp(tileB, new Color(0.08f, 0.09f, 0.14f), 0.32f);
-            Color[] pixels = new Color[texSize * texSize];
-            int half = texSize / 2;
-
-            for (int y = 0; y < texSize; y++)
+            if (!checkerTextureCache.TryGetValue(colKey, out Texture2D tex) || tex == null)
             {
-                for (int x = 0; x < texSize; x++)
+                const int texSize = 64;
+                tex = new Texture2D(texSize, texSize, TextureFormat.RGBA32, true);
+                tex.wrapMode = TextureWrapMode.Repeat;
+                tex.filterMode = FilterMode.Bilinear;
+                tex.anisoLevel = PerformanceOptimizer.IsLowEndDevice ? 1 : 2;
+
+                Color grout = Color.Lerp(tileB, new Color(0.08f, 0.09f, 0.14f), 0.32f);
+                Color[] pixels = new Color[texSize * texSize];
+                int half = texSize / 2;
+
+                for (int y = 0; y < texSize; y++)
                 {
-                    int lx = x % half;
-                    int ly = y % half;
-                    bool isBorder = (lx <= 1) || (ly <= 1);
-                    bool isHighlight = !isBorder && (lx == 2 || ly == half - 1);
-                    bool isShade = !isBorder && (lx == half - 1 || ly == 2);
+                    for (int x = 0; x < texSize; x++)
+                    {
+                        int lx = x % half;
+                        int ly = y % half;
+                        bool isBorder = (lx == 0) || (ly == 0);
+                        bool isHighlight = !isBorder && (lx == 1 || ly == half - 1);
+                        bool isShade = !isBorder && (lx == half - 1 || ly == 1);
 
-                    bool evenX = x < half;
-                    bool evenY = y < half;
-                    Color baseCol = (evenX == evenY) ? tileA : tileB;
-                    if (isBorder) baseCol = grout;
-                    else if (isHighlight) baseCol = Color.Lerp(baseCol, Color.white, 0.16f);
-                    else if (isShade) baseCol = Color.Lerp(baseCol, Color.black, 0.08f);
+                        bool evenX = x < half;
+                        bool evenY = y < half;
+                        Color baseCol = (evenX == evenY) ? tileA : tileB;
+                        if (isBorder) baseCol = grout;
+                        else if (isHighlight) baseCol = Color.Lerp(baseCol, Color.white, 0.16f);
+                        else if (isShade) baseCol = Color.Lerp(baseCol, Color.black, 0.08f);
 
-                    pixels[y * texSize + x] = baseCol;
+                        pixels[y * texSize + x] = baseCol;
+                    }
                 }
+                tex.SetPixels(pixels);
+                tex.Apply(true, true); // Release CPU copy to halve RAM on mobile!
+                checkerTextureCache[colKey] = tex;
             }
-            tex.SetPixels(pixels);
-            tex.Apply();
 
             Material mat = new Material(LitShader);
             mat.mainTexture = tex;
@@ -139,19 +151,22 @@ namespace IronKnuckle
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.36f);
 
-            // Each texture repeat covers 2x2 tiles
-            Vector2 tiling = new Vector2(worldWidth / (tileSize * 2f), worldLength / (tileSize * 2f));
             mat.mainTextureScale = tiling;
             if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", tiling);
+            materialCache[matKey] = mat;
             return mat;
         }
 
-        /// <summary>Creates a crisp yellow-and-charcoal diagonal caution hazard stripe material for Wave Doors & ramps.</summary>
+        /// <summary>Creates a cached yellow-and-charcoal diagonal caution hazard stripe material for Wave Doors & ramps.</summary>
         public static Material MakeHazardStripeMaterial(float worldWidth, float worldDepth)
         {
+            Vector2 tiling = new Vector2(Mathf.Max(1f, worldWidth * 0.55f), Mathf.Max(1f, worldDepth * 0.55f));
+            string matKey = $"haz_{tiling.x:F2}_{tiling.y:F2}";
+            if (materialCache.TryGetValue(matKey, out Material cachedMat) && cachedMat != null) return cachedMat;
+
             if (hazardStripeTexture == null)
             {
-                int sz = 128;
+                const int sz = 64;
                 hazardStripeTexture = new Texture2D(sz, sz, TextureFormat.RGBA32, true);
                 hazardStripeTexture.wrapMode = TextureWrapMode.Repeat;
                 hazardStripeTexture.filterMode = FilterMode.Bilinear;
@@ -162,12 +177,12 @@ namespace IronKnuckle
                 {
                     for (int x = 0; x < sz; x++)
                     {
-                        bool stripe = ((x + y) / 16) % 2 == 0;
+                        bool stripe = ((x + y) / 8) % 2 == 0;
                         px[y * sz + x] = stripe ? yellow : dark;
                     }
                 }
                 hazardStripeTexture.SetPixels(px);
-                hazardStripeTexture.Apply();
+                hazardStripeTexture.Apply(true, true);
             }
 
             Material mat = new Material(LitShader);
@@ -175,9 +190,9 @@ namespace IronKnuckle
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", hazardStripeTexture);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.25f);
-            Vector2 tiling = new Vector2(Mathf.Max(1f, worldWidth * 0.55f), Mathf.Max(1f, worldDepth * 0.55f));
             mat.mainTextureScale = tiling;
             if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", tiling);
+            materialCache[matKey] = mat;
             return mat;
         }
 
@@ -229,15 +244,26 @@ namespace IronKnuckle
                 ovalRingTexture.Apply();
             }
 
+            string ovalKey = "oval_" + ColorUtility.ToHtmlStringRGBA(tint);
+            if (materialCache.TryGetValue(ovalKey, out Material cachedOval) && cachedOval != null) return cachedOval;
             Material mat = new Material(SpriteShader);
             mat.mainTexture = ovalRingTexture;
             mat.color = tint;
+            materialCache[ovalKey] = mat;
             return mat;
         }
 
-        /// <summary>Soft dark radial contact shadow placed under every character's feet.</summary>
+        /// <summary>Cached trail material for punch swing VFX.</summary>
+        public static Material MakeTrailMaterial()
+        {
+            if (cachedTrailMat == null) cachedTrailMat = new Material(SpriteShader);
+            return cachedTrailMat;
+        }
+
+        /// <summary>Cached soft dark radial contact shadow placed under every character's feet.</summary>
         public static Material MakeContactShadowMaterial()
         {
+            if (cachedContactShadowMat != null) return cachedContactShadowMat;
             if (softShadowTexture == null)
             {
                 int sz = 64;
@@ -255,13 +281,13 @@ namespace IronKnuckle
                     }
                 }
                 softShadowTexture.SetPixels(px);
-                softShadowTexture.Apply();
+                softShadowTexture.Apply(false, true);
             }
 
-            Material mat = new Material(SpriteShader);
-            mat.mainTexture = softShadowTexture;
-            mat.color = Color.white;
-            return mat;
+            cachedContactShadowMat = new Material(SpriteShader);
+            cachedContactShadowMat.mainTexture = softShadowTexture;
+            cachedContactShadowMat.color = Color.white;
+            return cachedContactShadowMat;
         }
 
         /// <summary>Configures bright, clean, high-readability VOODOO-style stylized scene lighting.</summary>
@@ -287,8 +313,8 @@ namespace IronKnuckle
             }
             mainLight.color = new Color(1.0f, 0.96f, 0.91f);
             mainLight.intensity = 1.72f;
-            mainLight.shadows = LightShadows.Soft;
-            mainLight.shadowStrength = 0.52f;
+            mainLight.shadows = Application.isMobilePlatform ? LightShadows.Hard : LightShadows.Soft;
+            mainLight.shadowStrength = 0.50f;
             mainLight.transform.rotation = Quaternion.Euler(52f, -32f, 0f);
         }
     }

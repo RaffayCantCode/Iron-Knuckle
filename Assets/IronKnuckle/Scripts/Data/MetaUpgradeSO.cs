@@ -25,6 +25,8 @@ namespace IronKnuckle
         [TextArea] public string description = "+20% Base Damage & Glove Evolution";
         public MetaUpgradeType type = MetaUpgradeType.PunchPower;
         public Color accentColor = new Color(0.95f, 0.3f, 0.22f);
+        [Tooltip("Highest unlocked chapter required for this upgrade to appear in the Fight Shop (1 = available at start).")]
+        public int requiredUnlockedLevel = 1;
 
         [Header("Economy Cost Curve")]
         public int baseCost = 50;

@@ -10,14 +10,16 @@ namespace IronKnuckle
     public class CheckpointPad : MonoBehaviour
     {
         [SerializeField] private Renderer padRenderer;
+        [SerializeField] private GameObject labelRoot;
         [SerializeField] private float healPercent = 0.35f;
 
         private bool isReady = true;
         private bool activated;
 
-        public void Configure(Renderer rend, bool startReady)
+        public void Configure(Renderer rend, bool startReady, GameObject labelObj = null)
         {
             padRenderer = rend;
+            labelRoot = labelObj;
             isReady = startReady;
             UpdateColor();
         }
@@ -30,6 +32,7 @@ namespace IronKnuckle
 
         private void UpdateColor()
         {
+            if (labelRoot != null) labelRoot.SetActive(isReady);
             if (padRenderer == null) return;
             if (activated) padRenderer.material.color = new Color(0.2f, 0.95f, 0.45f);
             else if (isReady) padRenderer.material.color = new Color(0.2f, 0.8f, 1f);

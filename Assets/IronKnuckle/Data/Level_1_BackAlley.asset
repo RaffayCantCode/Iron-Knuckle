@@ -15,8 +15,7 @@ MonoBehaviour:
   levelNumber: 1
   chapterName: Back Alley
   bossName: Knuckles
-  subtitle: 'TUTORIAL: Clear the LOAN OFFICE Door Waves -> Unlock the Loading Dock
-    -> Beat Knuckles!'
+  subtitle: ''
   theme: 0
   enemyHpMultiplier: 1
   enemyDamageMultiplier: 1

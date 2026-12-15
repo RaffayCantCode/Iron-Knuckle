@@ -57,6 +57,9 @@ namespace IronKnuckle
         [SerializeField] private UILabel shopStatSpdText;
         [SerializeField] private UILabel shopStatCashText;
         [SerializeField] private UILabel shopEvolutionBanner;
+        [SerializeField] private GameObject[] shopCardRoots;
+        [SerializeField] private GameObject shopUnlockHintRoot;
+        [SerializeField] private UILabel shopUnlockHintText;
         [SerializeField] private Button[] shopBuyButtons;
         [SerializeField] private Image[] shopSlotFrames;
         [SerializeField] private UILabel[] shopSlotLevelBadges;
@@ -365,16 +368,18 @@ namespace IronKnuckle
                 MetaUpgradeType.MoveSpeed, MetaUpgradeType.CashMagnet
             };
 
+            int highestUnlocked = SaveManager.Data.highestUnlockedLevel;
             for (int i = 0; i < 4; i++)
             {
+                bool slotUnlocked = (i < 3) || (highestUnlocked >= 2);
                 int lv = SaveManager.GetUpgradeLevel(slotTypes[i]);
                 if (homeGearSlotFrames != null && i < homeGearSlotFrames.Length && homeGearSlotFrames[i] != null)
                 {
-                    homeGearSlotFrames[i].color = GetRarityColor(lv);
+                    homeGearSlotFrames[i].color = slotUnlocked ? GetRarityColor(lv) : new Color(0.28f, 0.32f, 0.40f);
                 }
                 if (homeGearLevelTexts != null && i < homeGearLevelTexts.Length && homeGearLevelTexts[i] != null)
                 {
-                    homeGearLevelTexts[i].text = $"LV {lv}";
+                    homeGearLevelTexts[i].text = slotUnlocked ? $"LV {lv}" : "CH 2";
                 }
             }
         }
@@ -520,9 +525,36 @@ namespace IronKnuckle
             }
 
             if (metaUpgrades == null || shopBuyButtons == null) return;
+            int highestUnlocked = SaveManager.Data.highestUnlockedLevel;
+            MetaUpgradeSO nextLockedUpgrade = null;
+            int visibleIdx = 0;
+
             for (int i = 0; i < shopBuyButtons.Length && i < metaUpgrades.Length; i++)
             {
                 MetaUpgradeSO up = metaUpgrades[i];
+                bool isUnlocked = highestUnlocked >= up.requiredUnlockedLevel;
+
+                if (shopCardRoots != null && i < shopCardRoots.Length && shopCardRoots[i] != null)
+                {
+                    shopCardRoots[i].SetActive(isUnlocked);
+                    if (isUnlocked)
+                    {
+                        RectTransform rt = shopCardRoots[i].GetComponent<RectTransform>();
+                        if (rt != null)
+                        {
+                            rt.anchoredPosition = new Vector2(0f, -320f - visibleIdx * 206f);
+                        }
+                        visibleIdx++;
+                    }
+                }
+
+                if (!isUnlocked)
+                {
+                    if (nextLockedUpgrade == null || up.requiredUnlockedLevel < nextLockedUpgrade.requiredUnlockedLevel)
+                        nextLockedUpgrade = up;
+                    continue;
+                }
+
                 int lv = SaveManager.GetUpgradeLevel(up.type);
                 bool isMax = lv >= up.maxLevel;
                 int cost = up.CostAt(lv);
@@ -582,6 +614,17 @@ namespace IronKnuckle
                             SfxPlayer.Play(SfxType.Blocked);
                         }
                     });
+                }
+            }
+
+            if (shopUnlockHintRoot != null)
+            {
+                bool hasMore = nextLockedUpgrade != null;
+                shopUnlockHintRoot.SetActive(hasMore);
+                if (hasMore && shopUnlockHintText != null)
+                {
+                    int clearCh = Mathf.Max(1, nextLockedUpgrade.requiredUnlockedLevel - 1);
+                    shopUnlockHintText.text = $"CLEAR CHAPTER {clearCh} TO UNLOCK: {nextLockedUpgrade.upgradeName.ToUpper()}!";
                 }
             }
         }

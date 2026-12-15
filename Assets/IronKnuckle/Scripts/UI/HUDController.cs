@@ -22,6 +22,7 @@ namespace IronKnuckle
 
         [Header("Top HUD - Player HP, Cash & Pause")]
         [SerializeField] private Image hpFillImage;
+        [SerializeField] private Image hpLagFillImage;
         [SerializeField] private UILabel hpText;
         [SerializeField] private UILabel cashText;
         [SerializeField] private RectTransform cashRoot;
@@ -69,10 +70,27 @@ namespace IronKnuckle
         private float hurtAlpha;
         private float cashPunchScale = 1f;
 
+        // Cached HUD values to eliminate per-frame string GC allocations on old Android phones!
+        private int lastHpInt = -1;
+        private int lastMaxHpInt = -1;
+        private bool lastShieldState;
+        private int lastCash = -1;
+        private int lastChapterNum = -1;
+        private int lastKillsSince = -1;
+        private int lastKillsTarget = -1;
+        private int lastCooldownTenths = -2;
+        private int lastBossHpInt = -1;
+        private bool lastBossArmored;
+        private int lastComboVal = -1;
+        private int lastPowerupTenths = -1;
+        private int lastComboMode = -1;
+        private PlayerMovement cachedPlayerMove;
+
         private void Awake()
         {
             ApplyRuntimeSprites();
             BindButtonListeners();
+            ConfigureDynamicCounters();
 
             if (bossBarRoot != null) bossBarRoot.SetActive(false);
             if (bannerText != null) bannerText.gameObject.SetActive(false);
@@ -80,13 +98,25 @@ namespace IronKnuckle
             if (hintPanel != null && Application.isPlaying && hintTimer <= 0f) hintPanel.SetActive(false);
         }
 
+        private void ConfigureDynamicCounters()
+        {
+            if (hpText != null) hpText.SetDynamicCounterMode(23f);
+            if (cashText != null) cashText.SetDynamicCounterMode(32f);
+            if (upgradeProgressText != null) upgradeProgressText.SetDynamicCounterMode(19f);
+            if (cooldownTimerText != null) cooldownTimerText.SetDynamicCounterMode(20f);
+            if (comboText != null) comboText.SetDynamicCounterMode(26f);
+        }
+
         public void BindPlayer(PlayerHealth ph, PlayerCombat pc, PlayerInputReader ir)
         {
             playerHealth = ph;
             playerCombat = pc;
             inputReader = ir;
+            cachedPlayerMove = ph != null ? ph.GetComponent<PlayerMovement>() : null;
+            lastHpInt = -1; lastCash = -1; lastChapterNum = -1; lastKillsSince = -1; lastCooldownTenths = -2; lastBossHpInt = -1;
             ApplyRuntimeSprites();
             BindButtonListeners();
+            ConfigureDynamicCounters();
         }
 
         public void SetGameplayHudVisible(bool visible)
@@ -124,6 +154,7 @@ namespace IronKnuckle
         private void ApplyRuntimeSprites()
         {
             EnsureFilledSprite(hpFillImage);
+            EnsureFilledSprite(hpLagFillImage);
             EnsureFilledSprite(upgradeFillImage);
             EnsureFilledSprite(bossFillImage);
             EnsureFilledSprite(comboTimerBar);
@@ -184,25 +215,46 @@ namespace IronKnuckle
         {
             if (playerHealth != null)
             {
-                if (hpFillImage != null) hpFillImage.fillAmount = playerHealth.HealthNormalized;
+                float norm = playerHealth.HealthNormalized;
+                if (hpFillImage != null) hpFillImage.fillAmount = norm;
+                if (hpLagFillImage != null)
+                {
+                    if (hpLagFillImage.fillAmount < norm) hpLagFillImage.fillAmount = norm;
+                    else hpLagFillImage.fillAmount = Mathf.MoveTowards(hpLagFillImage.fillAmount, norm, Time.unscaledDeltaTime * 0.42f);
+                }
                 if (hpText != null)
                 {
-                    string shieldTag = playerHealth.HasShield ? " [SHIELD]" : "";
-                    hpText.text = $"HP {Mathf.CeilToInt(playerHealth.CurrentHealth)}/{Mathf.CeilToInt(playerHealth.MaxHealth)}{shieldTag}";
+                    int curHp = Mathf.CeilToInt(playerHealth.CurrentHealth);
+                    int maxHp = Mathf.CeilToInt(playerHealth.MaxHealth);
+                    bool shield = playerHealth.HasShield;
+                    if (curHp != lastHpInt || maxHp != lastMaxHpInt || shield != lastShieldState)
+                    {
+                        lastHpInt = curHp; lastMaxHpInt = maxHp; lastShieldState = shield;
+                        string shieldTag = shield ? " [SHIELD]" : "";
+                        hpText.text = $"HP {curHp}/{maxHp}{shieldTag}";
+                    }
                 }
             }
 
             if (GameManager.Instance != null)
             {
-                if (cashText != null) cashText.text = "$" + GameManager.Instance.Cash;
+                if (cashText != null && GameManager.Instance.Cash != lastCash)
+                {
+                    lastCash = GameManager.Instance.Cash;
+                    cashText.text = "$" + lastCash;
+                }
                 if (chapterHeaderText != null && GameManager.Instance.CurrentLevelDef != null)
                 {
                     LevelDefinitionSO def = GameManager.Instance.CurrentLevelDef;
-                    chapterHeaderText.text = $"CH {def.levelNumber}: {def.chapterName.ToUpper()}";
+                    if (def.levelNumber != lastChapterNum)
+                    {
+                        lastChapterNum = def.levelNumber;
+                        chapterHeaderText.text = $"CH {def.levelNumber}: {def.chapterName.ToUpper()}";
+                    }
                 }
             }
 
-            if (cashRoot != null)
+            if (cashRoot != null && cashPunchScale > 1.002f)
             {
                 cashPunchScale = Mathf.Lerp(cashPunchScale, 1f, Time.unscaledDeltaTime * 10f);
                 cashRoot.localScale = Vector3.one * cashPunchScale;
@@ -214,8 +266,13 @@ namespace IronKnuckle
             if (GameManager.Instance == null) return;
             int current = GameManager.Instance.KillsSinceUpgrade;
             int target = Mathf.Max(1, GameManager.Instance.KillsPerUpgrade);
-            if (upgradeFillImage != null) upgradeFillImage.fillAmount = (float)current / target;
-            if (upgradeProgressText != null) upgradeProgressText.text = $"IN-RUN PERK: {current} / {target} KILLS";
+            if (current != lastKillsSince || target != lastKillsTarget)
+            {
+                lastKillsSince = current;
+                lastKillsTarget = target;
+                if (upgradeFillImage != null) upgradeFillImage.fillAmount = (float)current / target;
+                if (upgradeProgressText != null) upgradeProgressText.text = $"IN-RUN PERK: {current} / {target} KILLS";
+            }
         }
 
         private void UpdateComboHud()
@@ -223,8 +280,7 @@ namespace IronKnuckle
             if (comboRoot == null || GameManager.Instance == null) return;
 
             bool rage = playerCombat != null && playerCombat.IsRageActive;
-            PlayerMovement pMove = playerHealth != null ? playerHealth.GetComponent<PlayerMovement>() : null;
-            bool speed = pMove != null && pMove.IsSpeedBoostActive;
+            bool speed = cachedPlayerMove != null && cachedPlayerMove.IsSpeedBoostActive;
             int combo = GameManager.Instance.ComboCount;
 
             bool show = rage || speed || combo >= 2;
@@ -234,26 +290,31 @@ namespace IronKnuckle
             if (rage)
             {
                 if (comboTimerBar != null) comboTimerBar.fillAmount = Mathf.Clamp01(playerCombat.RageRemaining / 8.0f);
-                if (comboText != null)
+                int tenths = Mathf.CeilToInt(playerCombat.RageRemaining * 10f);
+                if (comboText != null && (lastComboMode != 1 || tenths != lastPowerupTenths))
                 {
-                    comboText.text = $"RAGE FURY 2x ({playerCombat.RageRemaining:0.0}s)";
+                    lastComboMode = 1; lastPowerupTenths = tenths;
+                    comboText.text = $"RAGE FURY 2x ({tenths * 0.1f:0.0}s)";
                     comboText.color = new Color(1f, 0.36f, 0.22f);
                 }
             }
             else if (speed)
             {
-                if (comboTimerBar != null) comboTimerBar.fillAmount = Mathf.Clamp01(pMove.SpeedBoostRemaining / 8.0f);
-                if (comboText != null)
+                if (comboTimerBar != null) comboTimerBar.fillAmount = Mathf.Clamp01(cachedPlayerMove.SpeedBoostRemaining / 8.0f);
+                int tenths = Mathf.CeilToInt(cachedPlayerMove.SpeedBoostRemaining * 10f);
+                if (comboText != null && (lastComboMode != 2 || tenths != lastPowerupTenths))
                 {
-                    comboText.text = $"SPEED OVERDRIVE ({pMove.SpeedBoostRemaining:0.0}s)";
+                    lastComboMode = 2; lastPowerupTenths = tenths;
+                    comboText.text = $"SPEED OVERDRIVE ({tenths * 0.1f:0.0}s)";
                     comboText.color = new Color(0.28f, 0.94f, 1f);
                 }
             }
             else
             {
                 if (comboTimerBar != null) comboTimerBar.fillAmount = GameManager.Instance.ComboNormalized;
-                if (comboText != null)
+                if (comboText != null && (lastComboMode != 3 || combo != lastComboVal))
                 {
+                    lastComboMode = 3; lastComboVal = combo;
                     string bonusTag = combo >= 15 ? " (+50% $)" : (combo >= 8 ? " (+25% $)" : (combo >= 4 ? " (+15% $)" : ""));
                     comboText.text = $"{combo}x COMBO!{bonusTag}";
                     comboText.color = combo >= 15 ? new Color(1f, 0.35f, 0.25f) : (combo >= 8 ? new Color(1f, 0.78f, 0.16f) : new Color(0.42f, 0.96f, 1f));
@@ -273,8 +334,14 @@ namespace IronKnuckle
                 if (bossFillImage != null) bossFillImage.fillAmount = boss.HealthNormalized;
                 if (bossNameText != null)
                 {
-                    string guardTag = boss.IsArmored ? " [GUARD - UPPERCUT!]" : "";
-                    bossNameText.text = $"{boss.DisplayName.ToUpper()} ({Mathf.CeilToInt(boss.CurrentHealth)} HP){guardTag}";
+                    int hpInt = Mathf.CeilToInt(boss.CurrentHealth);
+                    bool armored = boss.IsArmored;
+                    if (hpInt != lastBossHpInt || armored != lastBossArmored)
+                    {
+                        lastBossHpInt = hpInt; lastBossArmored = armored;
+                        string guardTag = armored ? " [GUARD - UPPERCUT!]" : "";
+                        bossNameText.text = $"{boss.DisplayName.ToUpper()} ({hpInt} HP){guardTag}";
+                    }
                 }
             }
         }
@@ -306,15 +373,20 @@ namespace IronKnuckle
 
             if (cooldownTimerText != null)
             {
-                if (playerCombat.CooldownRemaining > 0.05f)
+                int cdTenths = playerCombat.CooldownRemaining > 0.05f ? Mathf.CeilToInt(playerCombat.CooldownRemaining * 10f) : 0;
+                if (cdTenths != lastCooldownTenths)
                 {
-                    cooldownTimerText.text = $"LOCK COOLDOWN: {playerCombat.CooldownRemaining:0.0}s";
-                    cooldownTimerText.color = new Color(1f, 0.55f, 0.55f);
-                }
-                else
-                {
-                    cooldownTimerText.text = "STANCE READY  (TAP OR 1/2/3)";
-                    cooldownTimerText.color = new Color(0.65f, 0.96f, 0.75f);
+                    lastCooldownTenths = cdTenths;
+                    if (cdTenths > 0)
+                    {
+                        cooldownTimerText.text = $"LOCK COOLDOWN: {cdTenths * 0.1f:0.0}s";
+                        cooldownTimerText.color = new Color(1f, 0.55f, 0.55f);
+                    }
+                    else
+                    {
+                        cooldownTimerText.text = "STANCE READY  (TAP OR 1/2/3)";
+                        cooldownTimerText.color = new Color(0.65f, 0.96f, 0.75f);
+                    }
                 }
             }
 
@@ -411,6 +483,12 @@ namespace IronKnuckle
         public void ShowHint(string message, float duration = 4.5f)
         {
             if (hintText == null || hintPanel == null) return;
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                hintPanel.SetActive(false);
+                hintTimer = 0f;
+                return;
+            }
             hintPanel.SetActive(true);
             hintText.text = message;
             hintTimer = duration;

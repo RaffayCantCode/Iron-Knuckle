@@ -61,11 +61,16 @@ namespace IronKnuckle
 
             Sprite whiteSprite = ProceduralUISprites.WhiteSprite;
 
-            result.hud = BuildGameplayHUD(canvasObj.transform, whiteSprite, out VirtualJoystick joystick);
+            // Safe-Area Root so Android notches, punch-holes & gesture bars never clip UI!
+            GameObject safeRoot = new GameObject("SafeArea_Container", typeof(RectTransform));
+            safeRoot.transform.SetParent(canvasObj.transform, false);
+            safeRoot.AddComponent<SafeAreaPanel>();
+
+            result.hud = BuildGameplayHUD(safeRoot.transform, whiteSprite, out VirtualJoystick joystick);
             result.joystick = joystick;
-            result.upgradePanel = BuildUpgradeModal(canvasObj.transform);
-            result.endPanel = BuildEndModal(canvasObj.transform);
-            result.menuFlow = BuildMenuFlow(canvasObj.transform, whiteSprite, levels, metaUpgrades);
+            result.upgradePanel = BuildUpgradeModal(safeRoot.transform);
+            result.endPanel = BuildEndModal(safeRoot.transform);
+            result.menuFlow = BuildMenuFlow(safeRoot.transform, whiteSprite, levels, metaUpgrades);
 
             return result;
         }
@@ -109,9 +114,10 @@ namespace IronKnuckle
             CreateIcon("PauseIcon", pauseBtn.transform, MobileIconType.Pause, Color.white,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(36f, 36f));
 
-            // Chunky Heart HP Bar (Walkers Attack style with illustrated 3D Heart!)
+            // Chunky Heart HP Bar with smooth white-gold damage-lag trail!
             RectTransform hpBg = CreatePill("PlayerHP_Bg", topBar, new Color(0.12f, 0.16f, 0.26f, 1f),
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(16f, -90f), new Vector2(900f, 50f));
+            Image hpLagFill = CreateFilledBar("PlayerHP_LagFill", hpBg, whiteSprite, new Color(1f, 0.90f, 0.42f, 0.92f));
             Image hpFill = CreateFilledBar("PlayerHP_Fill", hpBg, whiteSprite, new Color(0.18f, 0.88f, 0.42f));
             UILabel hpText = CreateLabel("PlayerHP_Text", hpBg, "HP 100 / 100", 26, TextAnchor.MiddleCenter, Color.white);
             StretchFull(hpText.rectTransform);
@@ -160,12 +166,14 @@ namespace IronKnuckle
             SetRect(bannerText.rectTransform, new Vector2(0.5f, 0.64f), new Vector2(0.5f, 0.64f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, 150f));
             bannerText.raycastTarget = false;
 
-            RectTransform hintPanel = CreateCartoonCard("TutorialHintPanel", hudRoot, new Color(0.08f, 0.12f, 0.22f, 0.92f),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -356f), new Vector2(900f, 92f));
+            // Sleek bottom-above-controls Toast Hint Pill (never blocks arena combat or overhead signboards!)
+            RectTransform hintPanel = CreatePill("TutorialHintPanel", hudRoot, new Color(0.07f, 0.11f, 0.20f, 0.92f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 342f), new Vector2(960f, 64f));
             hintPanel.GetComponent<Image>().raycastTarget = false;
-            UILabel hintText = CreateLabel("HintText", hintPanel, "", 23, TextAnchor.MiddleCenter, new Color(0.92f, 0.97f, 1f));
-            SetRect(hintText.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-36f, -14f));
+            UILabel hintText = CreateLabel("HintText", hintPanel, "", 21, TextAnchor.MiddleCenter, new Color(0.94f, 0.98f, 1f));
+            SetRect(hintText.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-36f, -10f));
             hintText.raycastTarget = false;
+            hintPanel.gameObject.SetActive(false);
 
             // --- BOTTOM-LEFT: CIRCULAR VIRTUAL JOYSTICK ---
             RectTransform joyZone = CreatePanel("VirtualJoystick_TouchZone", hudRoot, new Color(0f, 0f, 0f, 0f),
@@ -200,12 +208,12 @@ namespace IronKnuckle
             UILabel stanceHdr = CreateLabel("ActiveStanceLabel", stanceGroup, "JAB LOCK (INTERRUPT)", 22, TextAnchor.MiddleCenter, new Color(0.45f, 0.94f, 1f));
             SetRect(stanceHdr.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(-20f, 34f));
 
-            Button jabBtn = CreateStanceButton("Btn_Jab", stanceGroup, whiteSprite, new Vector2(-202f, -6f), "1", "JAB", "INTERRUPT",
-                MobileIconType.Glove, new Color(0.14f, 0.72f, 0.96f), out Image jabBg, out Image jabCd);
-            Button hookBtn = CreateStanceButton("Btn_Hook", stanceGroup, whiteSprite, new Vector2(0f, -6f), "2", "HOOK", "CROWD ARC",
-                MobileIconType.Map, new Color(0.96f, 0.48f, 0.14f), out Image hookBg, out Image hookCd);
-            Button upperBtn = CreateStanceButton("Btn_Uppercut", stanceGroup, whiteSprite, new Vector2(202f, -6f), "3", "UPPER", "BREAK GUARD",
-                MobileIconType.StarFilled, new Color(0.96f, 0.76f, 0.14f), out Image upperBg, out Image upperCd);
+            Button jabBtn = CreateStanceButton("Btn_Jab", stanceGroup, whiteSprite, new Vector2(-202f, -6f), "1", "JAB", "FAST / COUNTER",
+                MobileIconType.StanceJab, new Color(0.14f, 0.72f, 0.96f), out Image jabBg, out Image jabCd);
+            Button hookBtn = CreateStanceButton("Btn_Hook", stanceGroup, whiteSprite, new Vector2(0f, -6f), "2", "HOOK", "CROWD SWEEP",
+                MobileIconType.StanceHook, new Color(0.96f, 0.48f, 0.14f), out Image hookBg, out Image hookCd);
+            Button upperBtn = CreateStanceButton("Btn_Uppercut", stanceGroup, whiteSprite, new Vector2(202f, -6f), "3", "UPPER", "BREAK SHIELD",
+                MobileIconType.StanceUppercut, new Color(0.96f, 0.76f, 0.14f), out Image upperBg, out Image upperCd);
 
             UILabel cdText = CreateLabel("CooldownText", stanceGroup, "STANCE READY  (TAP OR 1/2/3)", 21, TextAnchor.MiddleCenter, Color.white);
             SetRect(cdText.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(-20f, 32f));
@@ -213,6 +221,7 @@ namespace IronKnuckle
             HUDController hud = hudRoot.gameObject.AddComponent<HUDController>();
             SetField(hud, "hudRoot", hudRoot.gameObject);
             SetField(hud, "hpFillImage", hpFill);
+            SetField(hud, "hpLagFillImage", hpLagFill);
             SetField(hud, "hpText", hpText);
             SetField(hud, "cashText", cashText);
             SetField(hud, "cashRoot", cashBox);
@@ -258,6 +267,7 @@ namespace IronKnuckle
 
             Button btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = bgImg;
+            rt.gameObject.AddComponent<UIButtonJuice>();
 
             RectTransform badge = CreatePanel("KeyBadge", rt, new Color(0.06f, 0.09f, 0.16f, 0.92f),
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -12f), new Vector2(42f, 42f));
@@ -300,41 +310,46 @@ namespace IronKnuckle
             RectTransform modal = CreatePanel("UpgradeModal_Root", canvasTr, new Color(0.03f, 0.05f, 0.10f, 0.90f),
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
-            UILabel header = CreateLabel("Header", modal, "CHOOSE BOXING PERK!", 50, TextAnchor.MiddleCenter, new Color(1f, 0.86f, 0.18f));
-            SetRect(header.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 540f), new Vector2(960f, 88f));
+            RectTransform hdrRibbon = CreateRibbonHeader("PerkHeaderRibbon", modal, new Color(1f, 0.76f, 0.14f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 540f), new Vector2(880f, 118f));
+            UILabel header = CreateLabel("Header", hdrRibbon, "CHOOSE BOXING PERK!", 44, TextAnchor.MiddleCenter, Color.white);
+            SetRect(header.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(-120f, -16f));
 
-            UILabel sub = CreateLabel("SubHeader", modal, "Tap a Card or Press [1] / [2] / [3]", 26, TextAnchor.MiddleCenter, new Color(0.84f, 0.93f, 1f));
-            SetRect(sub.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 468f), new Vector2(960f, 48f));
+            UILabel sub = CreateLabel("SubHeader", modal, "Tap a Card or Press [1] / [2] / [3]", 25, TextAnchor.MiddleCenter, new Color(0.84f, 0.93f, 1f));
+            SetRect(sub.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 456f), new Vector2(960f, 44f));
 
             Button[] btns = new Button[3];
             Image[] headers = new Image[3];
+            Image[] icons = new Image[3];
             UILabel[] titles = new UILabel[3];
             UILabel[] descs = new UILabel[3];
             UILabel[] ranks = new UILabel[3];
-            MobileIconType[] perkIcons = new MobileIconType[] { MobileIconType.Glove, MobileIconType.Bolt, MobileIconType.Shield };
 
             for (int i = 0; i < 3; i++)
             {
-                float y = 210f - i * 310f;
-                RectTransform card = CreateCartoonCard("PerkCard_" + i, modal, new Color(0.12f, 0.16f, 0.26f, 1f),
+                float y = 205f - i * 305f;
+                RectTransform card = CreateCartoonCard("PerkCard_" + i, modal, new Color(0.12f, 0.17f, 0.28f, 1f),
                     new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(900f, 266f));
                 btns[i] = card.gameObject.AddComponent<Button>();
                 btns[i].targetGraphic = card.GetComponent<Image>();
+                card.gameObject.AddComponent<UIButtonJuice>();
+                UIModalPopIn pop = card.gameObject.AddComponent<UIModalPopIn>();
+                pop.delay = i * 0.06f;
 
                 RectTransform topBand = CreatePill("TopBand", card, new Color(0.92f, 0.28f, 0.22f, 1f),
-                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(-34f, 78f));
+                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(-34f, 82f));
                 headers[i] = topBand.GetComponent<Image>();
                 headers[i].raycastTarget = false;
 
-                CreateIcon("PerkIcon", topBand, perkIcons[i], Color.white,
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(48f, 48f));
+                icons[i] = CreateIcon("PerkIcon", topBand, MobileIconType.Glove, Color.white,
+                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(20f, 0f), new Vector2(64f, 64f));
 
                 titles[i] = CreateLabel("Title", topBand, "PERK", 34, TextAnchor.MiddleCenter, Color.white);
-                StretchFull(titles[i].rectTransform);
+                SetRect(titles[i].rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(28f, 0f), new Vector2(-90f, 0f));
                 titles[i].raycastTarget = false;
 
                 ranks[i] = CreateLabel("Rank", card, "RANK 1", 23, TextAnchor.MiddleCenter, new Color(1f, 0.86f, 0.26f));
-                SetRect(ranks[i].rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -106f), new Vector2(-40f, 38f));
+                SetRect(ranks[i].rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -108f), new Vector2(-40f, 38f));
                 ranks[i].raycastTarget = false;
 
                 descs[i] = CreateLabel("Desc", card, "Description", 27, TextAnchor.MiddleCenter, new Color(0.94f, 0.97f, 1f));
@@ -346,6 +361,7 @@ namespace IronKnuckle
             SetField(panel, "rootPanel", modal.gameObject);
             SetField(panel, "cardButtons", btns);
             SetField(panel, "cardHeaders", headers);
+            SetField(panel, "cardIcons", icons);
             SetField(panel, "cardTitles", titles);
             SetField(panel, "cardDescriptions", descs);
             SetField(panel, "cardLevelLabels", ranks);
@@ -354,36 +370,75 @@ namespace IronKnuckle
         }
 
         // ====================================================================
-        // END-OF-RUN VICTORY / DEFEAT MODAL
+        // END-OF-RUN VICTORY / DEFEAT MODAL (SUNBURST + 3 ANIMATED STARS!)
         // ====================================================================
         private static EndPanel BuildEndModal(Transform canvasTr)
         {
-            RectTransform modal = CreatePanel("EndRunModal_Root", canvasTr, new Color(0.02f, 0.04f, 0.08f, 0.92f),
+            RectTransform modal = CreatePanel("EndRunModal_Root", canvasTr, new Color(0.02f, 0.04f, 0.09f, 0.92f),
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
-            RectTransform box = CreateCartoonCard("DialogBox", modal, new Color(0.11f, 0.15f, 0.24f, 1f),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(940f, 1460f));
+            // Rotating Golden Sunburst behind the Victory header!
+            GameObject sunburstObj = null;
+            Sprite sunSprite = ProceduralUISprites.VictorySunburst;
+            if (sunSprite != null)
+            {
+                Image sunImg = CreateImage("VictorySunburst", modal, sunSprite, new Color(1f, 0.92f, 0.50f, 0.85f));
+                sunImg.raycastTarget = false;
+                SetRect(sunImg.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 580f), new Vector2(880f, 880f));
+                sunImg.gameObject.AddComponent<UISpinSlow>().degreesPerSecond = 22f;
+                sunburstObj = sunImg.gameObject;
+            }
 
-            RectTransform banner = CreateArcadePanel("HeaderBanner", box, new Color(0.14f, 0.78f, 0.36f, 1f),
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(-36f, 130f));
-            UILabel title = CreateLabel("TitleText", banner, "CHAPTER CLEARED!", 46, TextAnchor.MiddleCenter, Color.white);
-            StretchFull(title.rectTransform);
+            RectTransform box = CreateCartoonCard("DialogBox", modal, new Color(0.11f, 0.16f, 0.26f, 1f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(940f, 1450f));
+            box.gameObject.AddComponent<UIModalPopIn>();
 
-            UILabel sub = CreateLabel("SubtitleText", box, "", 25, TextAnchor.MiddleCenter, new Color(0.86f, 0.94f, 1f));
-            SetRect(sub.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -168f), new Vector2(860f, 88f));
+            // Protruding Cartoon Ribbon Header Banner!
+            RectTransform banner = CreateRibbonHeader("HeaderRibbon", box, new Color(0.16f, 0.84f, 0.36f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(960f, 146f));
+            UILabel title = CreateLabel("TitleText", banner, "CHAPTER CLEARED!", 44, TextAnchor.MiddleCenter, Color.white);
+            SetRect(title.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(-140f, -18f));
 
-            RectTransform statsBg = CreateCartoonCard("StatsBox", box, new Color(0.07f, 0.10f, 0.17f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -274f), new Vector2(860f, 246f));
-            UILabel stats = CreateLabel("StatsText", statsBg, "", 27, TextAnchor.MiddleCenter, Color.white);
-            SetRect(stats.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -24f));
+            // 3 Giant Illustrated Star Medallions (pop in sequentially on Victory!)
+            Image[] bigStars = new Image[3];
+            Vector2[] starPos = { new Vector2(-150f, -138f), new Vector2(0f, -118f), new Vector2(150f, -138f) };
+            float[] starSizes = { 112f, 142f, 112f };
+            for (int s = 0; s < 3; s++)
+            {
+                bigStars[s] = CreateIcon("BigStar_" + s, box, MobileIconType.StarEmpty, Color.white,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), starPos[s], new Vector2(starSizes[s], starSizes[s]));
+            }
 
-            RectTransform starsBg = CreateCartoonCard("StarsBox", box, new Color(0.07f, 0.10f, 0.17f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -544f), new Vector2(860f, 224f));
-            UILabel stars = CreateLabel("StarsText", starsBg, "", 25, TextAnchor.MiddleCenter, new Color(1f, 0.86f, 0.24f));
-            SetRect(stars.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-40f, -20f));
+            UILabel sub = CreateLabel("SubtitleText", box, "", 23, TextAnchor.MiddleCenter, new Color(0.88f, 0.95f, 1f));
+            SetRect(sub.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -214f), new Vector2(860f, 58f));
 
-            Button watchAdBtn = CreateArcadeButton("Btn_WatchAd", box, "WATCH AD (3s) FOR 2x CASH!", 29, new Color(0.98f, 0.64f, 0.12f),
+            RectTransform statsBg = CreateCartoonCard("StatsBox", box, new Color(0.07f, 0.10f, 0.18f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -284f), new Vector2(860f, 224f));
+            UILabel stats = CreateLabel("StatsText", statsBg, "", 26, TextAnchor.MiddleCenter, Color.white);
+            SetRect(stats.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-36f, -20f));
+
+            // Illustrated 3-Star Goals Card (zero ASCII [*] boxes!)
+            RectTransform starsBg = CreateCartoonCard("StarsBox", box, new Color(0.07f, 0.10f, 0.18f, 1f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -524f), new Vector2(860f, 232f));
+            UILabel stars = CreateLabel("StarsHeader", starsBg, "3-STAR GOALS (0 / 3)", 24, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.26f));
+            SetRect(stars.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(-32f, 36f));
+
+            Image[] goalIcons = new Image[3];
+            UILabel[] goalLbls = new UILabel[3];
+            for (int g = 0; g < 3; g++)
+            {
+                float gy = -66f - g * 54f;
+                goalIcons[g] = CreateIcon("GoalStar_" + g, starsBg, MobileIconType.StarEmpty, Color.white,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(46f, gy), new Vector2(42f, 42f));
+                goalLbls[g] = CreateLabel("GoalTxt_" + g, starsBg, "Goal", 24, TextAnchor.MiddleLeft, Color.white);
+                SetRect(goalLbls[g].rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(46f, gy), new Vector2(-130f, 42f));
+            }
+
+            Button watchAdBtn = CreateArcadeButton("Btn_WatchAd", box, "WATCH AD (3s) FOR 2x CASH!", 28, new Color(0.98f, 0.64f, 0.12f),
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 514f), new Vector2(840f, 108f), out UILabel watchAdTxt);
+            CreateIcon("AdIcon", watchAdBtn.transform, MobileIconType.VideoAd, Color.white,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 3f), new Vector2(62f, 62f));
+            watchAdBtn.GetComponent<UIButtonJuice>().idlePulse = true;
 
             Button cpBtn = CreateArcadeButton("Btn_Checkpoint", box, "RESPAWN AT CHECKPOINT", 29, new Color(0.14f, 0.72f, 0.92f),
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 388f), new Vector2(840f, 102f), out _);
@@ -402,11 +457,15 @@ namespace IronKnuckle
 
             EndPanel ep = modal.gameObject.AddComponent<EndPanel>();
             SetField(ep, "rootPanel", modal.gameObject);
+            SetField(ep, "victorySunburstObj", sunburstObj);
             SetField(ep, "headerBanner", banner.GetComponent<Image>());
             SetField(ep, "titleText", title);
             SetField(ep, "subtitleText", sub);
             SetField(ep, "statsText", stats);
             SetField(ep, "starsText", stars);
+            SetField(ep, "bigStarImages", bigStars);
+            SetField(ep, "goalCheckIcons", goalIcons);
+            SetField(ep, "goalLabels", goalLbls);
             SetField(ep, "watchAdButton", watchAdBtn);
             SetField(ep, "watchAdButtonText", watchAdTxt);
             SetField(ep, "checkpointButton", cpBtn);
@@ -480,16 +539,19 @@ namespace IronKnuckle
 
                 // Full-color illustrated 256x256 icon (Color.white preserves vibrant painted art!)
                 CreateIcon("Icon", slot, gearIcons[i], Color.white,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(106f, 106f));
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 16f), new Vector2(96f, 96f));
 
-                UILabel gLbl = CreateLabel("GearName", slot, gearLabels[i], 21, TextAnchor.MiddleCenter, Color.white);
-                SetRect(gLbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(-12f, 30f));
+                RectTransform nameStrip = CreatePill("GearNamePill", slot, new Color(0.05f, 0.08f, 0.16f, 0.96f),
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(160f, 38f));
+                nameStrip.GetComponent<Image>().raycastTarget = false;
+                UILabel gLbl = CreateLabel("GearName", nameStrip, gearLabels[i], 23, TextAnchor.MiddleCenter, Color.white);
+                StretchFull(gLbl.rectTransform);
                 gLbl.raycastTarget = false;
 
                 RectTransform lvBadge = CreatePill("LvBadge", slot, new Color(0.08f, 0.14f, 0.26f, 0.98f),
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -2f), new Vector2(106f, 38f));
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -2f), new Vector2(114f, 40f));
                 lvBadge.GetComponent<Image>().raycastTarget = false;
-                homeGearLvls[i] = CreateLabel("LvTxt", lvBadge, "LV 0", 21, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.24f));
+                homeGearLvls[i] = CreateLabel("LvTxt", lvBadge, "LV 0", 23, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.24f));
                 StretchFull(homeGearLvls[i].rectTransform);
                 homeGearLvls[i].raycastTarget = false;
             }
@@ -500,11 +562,12 @@ namespace IronKnuckle
             UILabel menuEvoTxt = CreateLabel("EvoLabel", evoRibbon, "TIER 1: STREET TAPE WRAPS", 23, TextAnchor.MiddleCenter, new Color(1f, 0.86f, 0.26f));
             StretchFull(menuEvoTxt.rectTransform);
 
-            // Giant Juicy Green PLAY Button
+            // Giant Juicy Green PLAY Button with subtle breathing CTA pulse!
             Button playBtn = CreateArcadeButton("Btn_Play", mainPanel, "PLAY  CH 1", 40, new Color(0.16f, 0.84f, 0.36f),
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 184f), new Vector2(580f, 118f), out UILabel playLbl);
+            playBtn.GetComponent<UIButtonJuice>().idlePulse = true;
             CreateIcon("PlayTriIcon", playBtn.transform, MobileIconType.Play, Color.white,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(46f, 4f), new Vector2(48f, 48f));
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(46f, 4f), new Vector2(52f, 52f));
             playBtn.onClick.AddListener(() =>
             {
                 SfxPlayer.Play(SfxType.ButtonClick);
@@ -653,16 +716,17 @@ namespace IronKnuckle
             UILabel shopEvoTxt = CreateLabel("ShopEvoTxt", shopEvoPill, "TIER 1: STREET TAPE WRAPS", 24, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.24f));
             StretchFull(shopEvoTxt.rectTransform);
 
-            // 6 Rich RPG Upgrade Cards with Illustrated Icons!
+            // 6 Rich RPG Upgrade Cards with 6 Unique Illustrated Icons!
             MobileIconType[] shopIcons = {
                 MobileIconType.Glove,
                 MobileIconType.Shield,
                 MobileIconType.Boot,
                 MobileIconType.Magnet,
-                MobileIconType.StarFilled,
-                MobileIconType.Heart
+                MobileIconType.Crit,
+                MobileIconType.Vampire
             };
             int shopCount = shopIcons.Length;
+            GameObject[] shopCardRoots = new GameObject[shopCount];
             Button[] shopBuyBtns = new Button[shopCount];
             Image[] shopSlotFrames = new Image[shopCount];
             UILabel[] shopSlotLvs = new UILabel[shopCount];
@@ -676,6 +740,7 @@ namespace IronKnuckle
                 float y = -320f - i * 206f;
                 RectTransform card = CreateCartoonCard("ShopCard_" + i, shopPanel, new Color(0.13f, 0.20f, 0.34f, 0.98f),
                     new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(980f, 192f));
+                shopCardRoots[i] = card.gameObject;
 
                 // Left Chamfered Rarity Gear Slot Frame
                 RectTransform slot = CreateGearSlot("RaritySlot", card, new Color(0.55f, 0.66f, 0.82f),
@@ -706,9 +771,17 @@ namespace IronKnuckle
                     new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(218f, 134f), out shopCosts[i]);
             }
 
+            // Gradual Unlock Teaser Pill (shows what unlocks after clearing the next chapter!)
+            RectTransform shopUnlockPill = CreatePill("ShopUnlockHintPill", shopPanel, new Color(0.10f, 0.15f, 0.28f, 0.96f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 266f), new Vector2(940f, 68f));
+            CreateIcon("UnlockLockIcon", shopUnlockPill, MobileIconType.Lock, Color.white,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(44f, 44f));
+            UILabel shopUnlockTxt = CreateLabel("ShopUnlockHintTxt", shopUnlockPill, "CLEAR CHAPTER 1 TO UNLOCK: DEBT MAGNET!", 24, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.28f));
+            SetRect(shopUnlockTxt.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(22f, 0f), new Vector2(-64f, 0f));
+
             // Close Shop button (especially handy when opened from End Screen)
             Button shopCloseBtn = CreateArcadeButton("Btn_ShopClose", shopPanel, "DONE", 25, new Color(0.24f, 0.32f, 0.46f),
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 166f), new Vector2(320f, 68f), out _);
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 184f), new Vector2(320f, 68f), out _);
             shopCloseBtn.onClick.AddListener(() => flow.CloseShop());
 
             // ----------------------------------------------------------------
@@ -717,13 +790,14 @@ namespace IronKnuckle
             RectTransform settingsPanel = CreatePanel("Screen_Settings", flowRt, new Color(0.03f, 0.05f, 0.10f, 0.92f),
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
-            RectTransform setBox = CreateCartoonCard("SettingsBox", settingsPanel, new Color(0.11f, 0.15f, 0.24f, 1f),
+            RectTransform setBox = CreateCartoonCard("SettingsBox", settingsPanel, new Color(0.11f, 0.16f, 0.26f, 1f),
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(900f, 1020f));
+            setBox.gameObject.AddComponent<UIModalPopIn>();
 
-            RectTransform setHdr = CreateArcadePanel("SetHeader", setBox, new Color(0.18f, 0.54f, 0.94f),
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(-36f, 108f));
+            RectTransform setHdr = CreateRibbonHeader("SetHeader", setBox, new Color(0.16f, 0.62f, 0.98f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(910f, 134f));
             UILabel setTitle = CreateLabel("Title", setHdr, "AUDIO & SETTINGS", 40, TextAnchor.MiddleCenter, Color.white);
-            StretchFull(setTitle.rectTransform);
+            SetRect(setTitle.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(-120f, -16f));
 
             Slider masterSl = CreateVolumeSlider(setBox, "MASTER VOLUME", -180f, whiteSprite, new Color(0.20f, 0.82f, 1f), out UILabel masterVal);
             Slider musicSl  = CreateVolumeSlider(setBox, "MUSIC VOLUME",  -345f, whiteSprite, new Color(0.68f, 0.38f, 0.98f), out UILabel musicVal);
@@ -757,16 +831,16 @@ namespace IronKnuckle
             // ----------------------------------------------------------------
             // 6. PERSISTENT BOTTOM MOBILE NAV BAR (HOME | CHAPTERS | SHOP | SETTINGS)
             // ----------------------------------------------------------------
-            RectTransform bottomNav = CreatePanel("BottomMobileNavBar", flowRt, new Color(0.07f, 0.10f, 0.18f, 0.98f),
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 154f));
+            RectTransform bottomNav = CreatePanel("BottomMobileNavBar", flowRt, new Color(0.06f, 0.09f, 0.16f, 0.98f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 172f));
 
             // Bright top accent border line
-            RectTransform navLine = CreatePanel("NavTopTrim", bottomNav, new Color(0.98f, 0.76f, 0.18f, 0.90f),
+            RectTransform navLine = CreatePanel("NavTopTrim", bottomNav, new Color(0.98f, 0.76f, 0.18f, 0.95f),
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 5f));
             navLine.GetComponent<Image>().raycastTarget = false;
 
             RectTransform navTabsHolder = CreatePanel("NavTabsHolder", bottomNav, new Color(0f, 0f, 0f, 0f),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -2f), new Vector2(1020f, 128f));
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(1028f, 144f));
             navTabsHolder.GetComponent<Image>().raycastTarget = false;
 
             Image[] navBgs = new Image[4];
@@ -776,19 +850,24 @@ namespace IronKnuckle
 
             for (int t = 0; t < 4; t++)
             {
-                float x = -378f + t * 252f;
+                float x = -381f + t * 254f;
                 RectTransform tabRt = CreateArcadePanel("NavTab_" + tabLabels[t], navTabsHolder, new Color(0.14f, 0.19f, 0.28f),
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x, 0f), new Vector2(236f, 118f));
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x, 0f), new Vector2(240f, 136f));
                 navBgs[t] = tabRt.GetComponent<Image>();
 
                 Button tabBtn = tabRt.gameObject.AddComponent<Button>();
                 tabBtn.targetGraphic = navBgs[t];
+                tabRt.gameObject.AddComponent<UIButtonJuice>();
 
                 CreateIcon("TabIcon", tabRt, tabIcons[t], Color.white,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(72f, 72f));
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 24f), new Vector2(62f, 62f));
 
-                UILabel tLbl = CreateLabel("TabLabel", tabRt, tabLabels[t], 24, TextAnchor.MiddleCenter, Color.white);
-                SetRect(tLbl.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(-10f, 34f));
+                // Crisp high-contrast dark pill backing behind bottom nav text so labels are 100% readable!
+                RectTransform lblPill = CreatePill("TabLabelPill", tabRt, new Color(0.05f, 0.08f, 0.16f, 0.92f),
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(212f, 40f));
+                lblPill.GetComponent<Image>().raycastTarget = false;
+                UILabel tLbl = CreateLabel("TabLabel", lblPill, tabLabels[t], 26, TextAnchor.MiddleCenter, Color.white);
+                StretchFull(tLbl.rectTransform);
                 tLbl.raycastTarget = false;
 
                 if (t == 0) tabBtn.onClick.AddListener(() => flow.ShowMainMenu());
@@ -827,13 +906,14 @@ namespace IronKnuckle
             RectTransform pausePanel = CreatePanel("Screen_Pause", flowRt, new Color(0.02f, 0.04f, 0.09f, 0.86f),
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
-            RectTransform pauseBox = CreateCartoonCard("PauseBox", pausePanel, new Color(0.11f, 0.15f, 0.24f, 1f),
+            RectTransform pauseBox = CreateCartoonCard("PauseBox", pausePanel, new Color(0.11f, 0.16f, 0.26f, 1f),
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 820f));
+            pauseBox.gameObject.AddComponent<UIModalPopIn>();
 
-            RectTransform pauseHdr = CreateArcadePanel("PauseHeader", pauseBox, new Color(0.46f, 0.24f, 0.88f),
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(-36f, 108f));
-            UILabel pauseTitle = CreateLabel("PauseTitle", pauseHdr, "PAUSED", 46, TextAnchor.MiddleCenter, Color.white);
-            StretchFull(pauseTitle.rectTransform);
+            RectTransform pauseHdr = CreateRibbonHeader("PauseHeader", pauseBox, new Color(0.54f, 0.26f, 0.96f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(830f, 134f));
+            UILabel pauseTitle = CreateLabel("PauseTitle", pauseHdr, "PAUSED", 44, TextAnchor.MiddleCenter, Color.white);
+            SetRect(pauseTitle.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(-120f, -16f));
 
             Button resumeBtn = CreateArcadeButton("Btn_Resume", pauseBox, "RESUME FIGHT", 32, new Color(0.16f, 0.84f, 0.36f),
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -180f), new Vector2(680f, 108f), out _);
@@ -915,6 +995,9 @@ namespace IronKnuckle
             SetField(flow, "shopStatSpdText", statSpd);
             SetField(flow, "shopStatCashText", statCash);
             SetField(flow, "shopEvolutionBanner", shopEvoTxt);
+            SetField(flow, "shopCardRoots", shopCardRoots);
+            SetField(flow, "shopUnlockHintRoot", shopUnlockPill.gameObject);
+            SetField(flow, "shopUnlockHintText", shopUnlockTxt);
             SetField(flow, "shopBuyButtons", shopBuyBtns);
             SetField(flow, "shopSlotFrames", shopSlotFrames);
             SetField(flow, "shopSlotLevelBadges", shopSlotLvs);
@@ -1073,12 +1156,24 @@ namespace IronKnuckle
             return rt;
         }
 
+        private static RectTransform CreateRibbonHeader(string name, Transform parent, Color col,
+            Vector2 aMin, Vector2 aMax, Vector2 pivot, Vector2 pos, Vector2 size)
+        {
+            RectTransform rt = CreatePanel(name, parent, col, aMin, aMax, pivot, pos, size);
+            Image img = rt.GetComponent<Image>();
+            img.sprite = ProceduralUISprites.HeaderRibbon;
+            img.type = Image.Type.Sliced;
+            img.raycastTarget = false;
+            return rt;
+        }
+
         private static Button CreateArcadeButton(string name, Transform parent, string text, int fontSize, Color bgColor,
             Vector2 aMin, Vector2 aMax, Vector2 pivot, Vector2 pos, Vector2 size, out UILabel lbl)
         {
             RectTransform rt = CreateArcadePanel(name, parent, bgColor, aMin, aMax, pivot, pos, size);
             Button btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = rt.GetComponent<Image>();
+            rt.gameObject.AddComponent<UIButtonJuice>();
             lbl = CreateLabel("Label", rt, text, fontSize, TextAnchor.MiddleCenter, Color.white);
             SetRect(lbl.rectTransform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 3f), new Vector2(-16f, -10f));
             lbl.raycastTarget = false;

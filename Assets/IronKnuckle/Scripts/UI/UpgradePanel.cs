@@ -15,6 +15,7 @@ namespace IronKnuckle
         [SerializeField] private GameObject rootPanel;
         [SerializeField] private Button[] cardButtons;
         [SerializeField] private Image[] cardHeaders;
+        [SerializeField] private Image[] cardIcons;
         [SerializeField] private UILabel[] cardTitles;
         [SerializeField] private UILabel[] cardDescriptions;
         [SerializeField] private UILabel[] cardLevelLabels;
@@ -71,6 +72,12 @@ namespace IronKnuckle
                 if (cardHeaders != null && i < cardHeaders.Length && cardHeaders[i] != null)
                     cardHeaders[i].color = up.color;
 
+                if (cardIcons != null && i < cardIcons.Length && cardIcons[i] != null)
+                {
+                    cardIcons[i].sprite = ProceduralUISprites.GetIcon(GetIconForUpgrade(up.type));
+                    cardIcons[i].color = Color.white;
+                }
+
                 if (cardTitles != null && i < cardTitles.Length && cardTitles[i] != null)
                     cardTitles[i].text = $"[{i + 1}]  {up.title.ToUpper()}";
 
@@ -85,6 +92,21 @@ namespace IronKnuckle
                     cardButtons[i].onClick.RemoveAllListeners();
                     cardButtons[i].onClick.AddListener(() => SelectCard(idx));
                 }
+            }
+        }
+
+        private static MobileIconType GetIconForUpgrade(UpgradeType type)
+        {
+            switch (type)
+            {
+                case UpgradeType.HeavyGloves: return MobileIconType.Glove;
+                case UpgradeType.AdrenalineRush: return MobileIconType.Boot;
+                case UpgradeType.IronChin: return MobileIconType.Shield;
+                case UpgradeType.VampireKnuckles: return MobileIconType.Vampire;
+                case UpgradeType.ThunderFists: return MobileIconType.Thunder;
+                case UpgradeType.CritKnuckles: return MobileIconType.Crit;
+                case UpgradeType.CashSurge: return MobileIconType.CashSurge;
+                default: return MobileIconType.StarFilled;
             }
         }
 

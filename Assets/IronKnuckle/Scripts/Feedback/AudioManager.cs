@@ -50,8 +50,8 @@ namespace IronKnuckle
             musicSource.volume = 0.42f;
             if (musicGroup != null) musicSource.outputAudioMixerGroup = musicGroup;
 
+            // Only synthesize menu track at boot (22.05kHz = 2x faster boot & 50% less RAM); combat track synthesized lazily on first level!
             menuMusicClip = SynthesizeGrooveTrack("MenuTheme", 98f, false);
-            combatMusicClip = SynthesizeGrooveTrack("CombatTheme", 126f, true);
 
             ApplySavedVolumes();
             PlayMenuMusic();
@@ -102,6 +102,7 @@ namespace IronKnuckle
         public void PlayCombatMusic()
         {
             if (musicSource == null) return;
+            if (combatMusicClip == null) combatMusicClip = SynthesizeGrooveTrack("CombatTheme", 126f, true);
             if (musicSource.clip == combatMusicClip && musicSource.isPlaying) return;
             musicSource.clip = combatMusicClip;
             musicSource.Play();
@@ -112,10 +113,10 @@ namespace IronKnuckle
             return linear <= 0.0001f ? -80f : Mathf.Log10(linear) * 20f;
         }
 
-        /// <summary>Synthesizes a lush 4-bar 44.1kHz hip-hop / arcade street-fighter groove.</summary>
+        /// <summary>Synthesizes a lightweight 22.05kHz 4-bar street-fighter groove (50% faster boot & RAM on mobile).</summary>
         private static AudioClip SynthesizeGrooveTrack(string clipName, float bpm, bool combat)
         {
-            int sr = 44100;
+            const int sr = 22050;
             float beatSec = 60f / bpm;
             int totalBeats = 16; // 4 bars of 4/4 (Am -> F -> G -> Em)
             float duration = beatSec * totalBeats;
