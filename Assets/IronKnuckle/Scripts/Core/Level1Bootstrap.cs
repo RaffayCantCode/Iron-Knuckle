@@ -89,23 +89,34 @@ namespace IronKnuckle
         {
             if (gameManager != null) return;
             EnsureDefaultDataAssets();
-            StylizedArtFactory.ConfigureStylizedLighting();
+            try { StylizedArtFactory.ConfigureStylizedLighting(); }
+            catch (System.Exception ex) { Debug.LogWarning("[Level1Bootstrap] Lighting init warning: " + ex.Message); }
 
             persistentRoot = new GameObject("IronKnuckle_AppSystems");
             DontDestroyOnLoad(persistentRoot);
 
             if (AudioManager.Instance == null)
             {
-                GameObject audioObj = new GameObject("AudioManager");
-                audioObj.AddComponent<AudioManager>();
+                try
+                {
+                    GameObject audioObj = new GameObject("AudioManager");
+                    audioObj.AddComponent<AudioManager>();
+                }
+                catch (System.Exception ex) { Debug.LogWarning("[Level1Bootstrap] AudioManager init warning: " + ex.Message); }
             }
             if (Object.FindFirstObjectByType<SfxPlayer>() == null)
             {
-                GameObject sfxObj = new GameObject("SfxPlayer");
-                sfxObj.AddComponent<SfxPlayer>();
+                try
+                {
+                    GameObject sfxObj = new GameObject("SfxPlayer");
+                    sfxObj.AddComponent<SfxPlayer>();
+                }
+                catch (System.Exception ex) { Debug.LogWarning("[Level1Bootstrap] SfxPlayer init warning: " + ex.Message); }
             }
 
-            mainMenuShowcaseRoot = MainMenuShowcaseBuilder.Build(persistentRoot.transform, out showcaseBoxerRig);
+            try { mainMenuShowcaseRoot = MainMenuShowcaseBuilder.Build(persistentRoot.transform, out showcaseBoxerRig); }
+            catch (System.Exception ex) { Debug.LogWarning("[Level1Bootstrap] Showcase build warning: " + ex.Message); }
+
             builtUI = MobileUIBuilder.BuildFullPortraitUI(persistentRoot.transform, levelDefinitions, metaUpgrades);
 
             GameObject gmObj = new GameObject("GameManager");
@@ -141,7 +152,7 @@ namespace IronKnuckle
             if (mainMenuShowcaseRoot != null) mainMenuShowcaseRoot.SetActive(visible);
             if (!visible) return;
 
-            StylizedArtFactory.ConfigureStylizedLighting();
+            StylizedArtFactory.ConfigureChapterLighting(0);
             RefreshShowcaseEvolution();
 
             Camera cam = Camera.main;
@@ -149,11 +160,11 @@ namespace IronKnuckle
             {
                 CameraFollow follow = cam.GetComponent<CameraFollow>();
                 if (follow != null) follow.enabled = false;
-                cam.fieldOfView = 45f;
+                cam.fieldOfView = 38f;
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = new Color(0.14f, 0.16f, 0.21f);
-                cam.transform.position = new Vector3(0f, 3.5f, -106.2f);
-                cam.transform.rotation = Quaternion.Euler(19f, 0f, 0f);
+                cam.backgroundColor = new Color(0.11f, 0.14f, 0.23f);
+                cam.transform.position = new Vector3(1.95f, 2.75f, -105.8f);
+                cam.transform.LookAt(new Vector3(0f, 1.48f, -100f));
             }
         }
 
@@ -187,7 +198,7 @@ namespace IronKnuckle
         {
             ClearActiveLevelWorld();
             EnsureDefaultDataAssets();
-            StylizedArtFactory.ConfigureStylizedLighting();
+            StylizedArtFactory.ConfigureChapterLighting(levelNumber);
 
             LevelDefinitionSO def = GetLevelDefinition(levelNumber);
             activeLevelWorld = new GameObject($"Level{def.levelNumber}_{def.chapterName}_World");
@@ -197,7 +208,7 @@ namespace IronKnuckle
                 out PlayerMovement playerMove, out PlayerCombat playerCombat, out PlayerInputReader inputReader);
             SetPrivateField(inputReader, "joystick", builtUI.joystick);
 
-            SetupPortraitCamera(playerHealth.transform, new Color(0.16f, 0.17f, 0.21f));
+            SetupPortraitCamera(playerHealth.transform, new Color(0.10f, 0.13f, 0.20f));
 
             int idx = Mathf.Clamp(def.levelNumber - 1, 0, ChapterBuilders.Length - 1);
             LevelBuilderBase.BuildContext ctx = new LevelBuilderBase.BuildContext

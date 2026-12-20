@@ -10,13 +10,16 @@ namespace IronKnuckle
     {
         public int totalCash = 100; // $100 starter cash so players can invest in starter upgrades before Chapter 1!
         public bool starterCashGranted = true;
+        public bool starterPackPurchased;
+        public bool vipAdsRemoved;
         public int highestUnlockedLevel = 1; // 1..5
         public int[] upgradeLevels = new int[6]; // PunchPower, MaxHealth, MoveSpeed, CashMagnet, CritMastery, LifeSteal
         public int[] bestStarsPerLevel = new int[5]; // 0..3 for Levels 1..5
         public int[] bestScorePerLevel = new int[5];
-        public float masterVolume = 0.85f;
-        public float musicVolume = 0.65f;
-        public float sfxVolume = 0.90f;
+        public float masterVolume = 1.0f;
+        public float musicVolume = 0.55f;
+        public float sfxVolume = 0.92f;
+        public int difficulty = 1; // 0 = Easy, 1 = Normal (default), 2 = Hard
     }
 
     /// <summary>
@@ -254,6 +257,42 @@ namespace IronKnuckle
                 d.bestScorePerLevel = arr;
             }
             d.highestUnlockedLevel = Mathf.Clamp(d.highestUnlockedLevel, 1, 5);
+        }
+
+        public static void SetDifficulty(int diff)
+        {
+            Data.difficulty = Mathf.Clamp(diff, 0, 2);
+            Save();
+        }
+
+        public static float GetDifficultyHpMult()
+        {
+            switch (Data.difficulty)
+            {
+                case 0: return 0.70f;
+                case 2: return 1.30f;
+                default: return 0.85f;
+            }
+        }
+
+        public static float GetDifficultyDmgMult()
+        {
+            switch (Data.difficulty)
+            {
+                case 0: return 0.65f;
+                case 2: return 1.30f;
+                default: return 0.82f;
+            }
+        }
+
+        public static float GetDifficultyCooldownMult()
+        {
+            switch (Data.difficulty)
+            {
+                case 0: return 1.35f;
+                case 2: return 0.85f;
+                default: return 1.15f;
+            }
         }
     }
 }

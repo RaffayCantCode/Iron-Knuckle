@@ -154,14 +154,32 @@ namespace IronKnuckle
 
         private static LootPickup CreatePooledCash()
         {
-            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = "CashDrop_Pooled";
-            go.transform.localScale = new Vector3(0.45f, 0.22f, 0.28f);
-            Collider col = go.GetComponent<Collider>();
-            if (col != null) col.isTrigger = true;
-
-            Renderer rend = go.GetComponent<Renderer>();
-            if (rend != null) rend.sharedMaterial = sharedCashMaterial;
+            GameObject coinPrefab = Resources.Load<GameObject>("Models/Props/Prop_Coin3D");
+            GameObject go;
+            if (coinPrefab != null)
+            {
+                go = Instantiate(coinPrefab);
+                go.name = "CashDrop_Pooled";
+                SphereCollider sc = go.AddComponent<SphereCollider>();
+                sc.isTrigger = true;
+                sc.radius = 0.55f;
+                Renderer[] rends = go.GetComponentsInChildren<Renderer>();
+                for (int i = 0; i < rends.Length; i++)
+                {
+                    rends[i].sharedMaterial = sharedCashMaterial;
+                    rends[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            else
+            {
+                go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = "CashDrop_Pooled";
+                go.transform.localScale = new Vector3(0.45f, 0.22f, 0.28f);
+                Collider col = go.GetComponent<Collider>();
+                if (col != null) col.isTrigger = true;
+                Renderer rend = go.GetComponent<Renderer>();
+                if (rend != null) rend.sharedMaterial = sharedCashMaterial;
+            }
 
             LootPickup pickup = go.AddComponent<LootPickup>();
             pickup.isPooledCash = true;

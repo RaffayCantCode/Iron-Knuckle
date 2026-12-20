@@ -20,8 +20,7 @@ namespace IronKnuckle
                 {
                     zoneName = "Penthouse Lobby", centerX = 0f, width = 9.4f, length = 22f,
                     hasWaveBuilding = false, staticEnemyCount = 3,
-                    hasSideWing = true, sideWingOnRight = true, sideWingName = "ARMORY WING",
-                    sideWingEnemies = new int[] { 2, 1, 2 }
+                    hasSideWing = false
                 },
                 new ZoneSpec
                 {
@@ -56,14 +55,14 @@ namespace IronKnuckle
                     zoneName = "Vault Antechamber", centerX = 3.8f, width = 13.2f, length = 24f,
                     hasWaveBuilding = true, buildingOnRight = true, buildingSign = "VAULT BARRACKS",
                     staticEnemyCount = 2,
-                    doorWaves = new List<int[]> { new int[] { 1, 2, 1 }, new int[] { 2, 1, 2 }, new int[] { 2, 2, 1 } }
+                    doorWaves = new List<int[]> { new int[] { 1, 2, 1 }, new int[] { 2, 3, 2 }, new int[] { 2, 3, 1 } }
                 },
                 new ZoneSpec
                 {
                     zoneName = "Kang's Inner Guardroom", centerX = -2.0f, width = 12.6f, length = 24f,
                     hasWaveBuilding = true, buildingOnRight = false, buildingSign = "ELITE QUARTERS",
                     staticEnemyCount = 2,
-                    doorWaves = new List<int[]> { new int[] { 2, 2, 1 }, new int[] { 2, 1, 2, 1 } }
+                    doorWaves = new List<int[]> { new int[] { 2, 3, 1 }, new int[] { 2, 4, 2, 1 } }
                 }
             };
         }
@@ -74,14 +73,16 @@ namespace IronKnuckle
             {
                 return new RoomPalette
                 {
-                    tileA = new Color(0.92f, 0.88f, 0.78f), tileB = new Color(0.84f, 0.78f, 0.64f),
-                    wallCol = new Color(0.86f, 0.72f, 0.36f), runnerCol = new Color(0.76f, 0.18f, 0.22f)
+                    tileA = new Color(0.95f, 0.90f, 0.82f), tileB = new Color(0.84f, 0.78f, 0.68f),
+                    wallCol = new Color(0.76f, 0.62f, 0.34f), runnerCol = new Color(0.72f, 0.18f, 0.22f),
+                    floorTex = "Ch5_Penthouse_Marble", wallTex = "Ch5_Penthouse_Marble"
                 };
             }
             return new RoomPalette
             {
-                tileA = new Color(0.94f, 0.91f, 0.84f), tileB = new Color(0.85f, 0.81f, 0.72f),
-                wallCol = new Color(0.88f, 0.76f, 0.48f), runnerCol = new Color(0.78f, 0.18f, 0.22f)
+                tileA = new Color(0.72f, 0.62f, 0.50f), tileB = new Color(0.64f, 0.54f, 0.42f),
+                wallCol = new Color(0.78f, 0.66f, 0.42f), runnerCol = new Color(0.74f, 0.18f, 0.22f),
+                floorTex = "Ch5_Penthouse_Wood", wallTex = "Ch5_Penthouse_Marble"
             };
         }
 
@@ -91,9 +92,9 @@ namespace IronKnuckle
             bool placeOnRight, bool leftOpen, bool leftDoor)
         {
             float zMid = (zStart + zEnd) * 0.5f;
-            StylizedProps.BuildPenthouseMarbleColumn(staticEnv, new Vector3(coverSideX, 0f, zMid - 3.6f));
-            StylizedProps.BuildOfficeDesk(staticEnv, new Vector3(coverSideX + 0.2f, 0f, zMid + 0.8f), coverRot);
-            StylizedProps.BuildPenthouseMarbleColumn(staticEnv, new Vector3(coverSideX, 0f, zMid + 4.6f));
+            StylizedProps.BuildPenthouseMarbleColumn(staticEnv, new Vector3(coverSideX, 0f, zMid - 3.8f));
+            StylizedProps.BuildLuxurySofaSet(staticEnv, new Vector3(coverSideX + 0.1f, 0f, zMid + 0.6f), coverRot);
+            StylizedProps.BuildPenthouseMarbleColumn(staticEnv, new Vector3(coverSideX, 0f, zMid + 4.8f));
         }
 
         protected override void DecorateBossArena(Transform staticEnv, LevelDefinitionSO def, float bossZStart, float bossZMid, float bossZEnd)

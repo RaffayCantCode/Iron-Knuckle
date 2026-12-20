@@ -37,6 +37,8 @@ namespace IronKnuckle
             public Color tileB;
             public Color wallCol;
             public Color runnerCol;
+            public string floorTex;
+            public string wallTex;
         }
 
         public struct BuildContext
@@ -54,6 +56,8 @@ namespace IronKnuckle
         protected abstract List<ZoneSpec> GetZones();
         protected abstract RoomPalette GetRoomPalette(int roomIndex);
         protected virtual bool UseEmissiveWindows => true;
+        protected virtual bool UseUrbanDecor => false;
+        protected virtual bool UseCarpetRunners => true;
 
         protected abstract void PopulateChapterZoneProps(
             Transform staticEnv, Transform dynamicEnv, LevelDefinitionSO def, int zoneIdx, ZoneSpec zSpec,
@@ -62,7 +66,15 @@ namespace IronKnuckle
 
         protected virtual void DecorateBossArena(Transform staticEnv, LevelDefinitionSO def, float bossZStart, float bossZMid, float bossZEnd)
         {
-            StylizedProps.BuildOfficeDesk(staticEnv, new Vector3(-4.4f, 0f, bossZStart + 2.4f), 20f);
+            if (UseUrbanDecor)
+            {
+                StylizedProps.BuildDumpster(staticEnv, new Vector3(-4.6f, 0f, bossZStart + 2.6f), 22f);
+                StylizedProps.BuildStreetlight(staticEnv, new Vector3(5.2f, 0f, bossZStart + 3.0f), -90f);
+            }
+            else
+            {
+                StylizedProps.BuildOfficeDesk(staticEnv, new Vector3(-4.4f, 0f, bossZStart + 2.4f), 20f);
+            }
         }
 
         public ExitGate Build(Transform root, LevelDefinitionSO def, BuildContext context)
@@ -80,13 +92,23 @@ namespace IronKnuckle
             const float wallH = 2.7f;
             float currentZ = -4.0f;
 
-            // Corner potted plants framing starting corridor
-            StylizedProps.BuildPottedPlant(staticEnv, new Vector3(-3.4f, 0f, -2.6f));
-            StylizedProps.BuildPottedPlant(staticEnv, new Vector3(3.4f, 0f, -2.6f));
+            // Corner props framing starting corridor (urban hydrants/lamps in alleys, plants indoors!)
+            if (UseUrbanDecor)
+            {
+                StylizedProps.BuildStreetlight(staticEnv, new Vector3(-3.8f, 0f, -2.8f), 90f);
+                StylizedProps.BuildHydrant(staticEnv, new Vector3(3.6f, 0f, -2.5f), -90f);
+                StylizedProps.BuildAlleyTrash(staticEnv, new Vector3(-3.1f, 0f, -2.0f), 20f);
+            }
+            else
+            {
+                StylizedProps.BuildPottedPlant(staticEnv, new Vector3(-3.4f, 0f, -2.6f));
+                StylizedProps.BuildPottedPlant(staticEnv, new Vector3(3.4f, 0f, -2.6f));
+            }
 
             // South Closing Cutaway Wall
+            RoomPalette startPal = GetRoomPalette(0);
             StylizedProps.BuildStyledWall("Wall_SouthStartCap", staticEnv, new Vector3(0f, wallH * 0.5f, currentZ),
-                new Vector3(zones[0].width + 0.8f, wallH, 0.55f), GetRoomPalette(0).wallCol, def.trimColor);
+                new Vector3(zones[0].width + 0.8f, wallH, 0.55f), startPal.wallCol, def.trimColor, startPal.wallTex);
 
             RoomZoneGate prevGate = null;
 
@@ -101,17 +123,19 @@ namespace IronKnuckle
 
                 RoomPalette pal = GetRoomPalette(r);
 
-                // Checkered Tile Floor (no shadow casting for GPU savings!)
+                // Textured Mid-Value Floor (real Poly Haven 1K albedo + normal map; no shadow casting!)
                 GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 floor.name = $"Floor_Z{r + 1}_{zSpec.zoneName}";
                 floor.transform.SetParent(staticEnv, false);
                 floor.transform.position = new Vector3(zSpec.centerX, -0.25f, zMid);
                 floor.transform.localScale = new Vector3(zSpec.width, 0.5f, zSpec.length);
                 Renderer floorR = floor.GetComponent<Renderer>();
-                floorR.sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(pal.tileA, pal.tileB, zSpec.width, zSpec.length, 2.0f);
+                floorR.sharedMaterial = !string.IsNullOrEmpty(pal.floorTex)
+                    ? StylizedArtFactory.MakeTexturedSurfaceMaterial(pal.floorTex, pal.tileA, zSpec.width, zSpec.length, 4.2f, 0.24f)
+                    : StylizedArtFactory.MakeCheckerFloorMaterial(pal.tileA, pal.tileB, zSpec.width, zSpec.length, 2.0f);
                 floorR.shadowCastingMode = ShadowCastingMode.Off;
 
-                if (!zSpec.hasWaveBuilding)
+                if (UseCarpetRunners && !zSpec.hasWaveBuilding)
                 {
                     StylizedProps.BuildCarpetRunner($"Carpet_Z{r + 1}", staticEnv, new Vector3(zSpec.centerX, 0f, zMid),
                         zSpec.width * 0.36f, zSpec.length - 3.0f, pal.runnerCol);
@@ -123,27 +147,27 @@ namespace IronKnuckle
                 if (zSpec.hasSideWing && !zSpec.sideWingOnRight)
                 {
                     StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_West_South", staticEnv, new Vector3(leftX - 0.25f, wallH * 0.5f, zStart + sideSegLen * 0.5f),
-                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), pal.wallCol, def.trimColor);
+                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), pal.wallCol, def.trimColor, pal.wallTex);
                     StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_West_North", staticEnv, new Vector3(leftX - 0.25f, wallH * 0.5f, zEnd - sideSegLen * 0.5f),
-                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), pal.wallCol, def.trimColor);
+                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), pal.wallCol, def.trimColor, pal.wallTex);
                 }
                 else
                 {
                     StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_West", staticEnv, new Vector3(leftX - 0.25f, wallH * 0.5f, zMid),
-                        new Vector3(0.55f, wallH, zSpec.length + 0.3f), pal.wallCol, def.trimColor);
+                        new Vector3(0.55f, wallH, zSpec.length + 0.3f), pal.wallCol, def.trimColor, pal.wallTex);
                 }
 
                 if (zSpec.hasSideWing && zSpec.sideWingOnRight)
                 {
                     StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_East_South", staticEnv, new Vector3(rightX + 0.25f, wallH * 0.5f, zStart + sideSegLen * 0.5f),
-                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), pal.wallCol, def.trimColor);
+                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), pal.wallCol, def.trimColor, pal.wallTex);
                     StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_East_North", staticEnv, new Vector3(rightX + 0.25f, wallH * 0.5f, zEnd - sideSegLen * 0.5f),
-                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), pal.wallCol, def.trimColor);
+                        new Vector3(0.55f, wallH, sideSegLen + 0.15f), pal.wallCol, def.trimColor, pal.wallTex);
                 }
                 else
                 {
                     StylizedProps.BuildStyledWall($"Wall_Z{r + 1}_East", staticEnv, new Vector3(rightX + 0.25f, wallH * 0.5f, zMid),
-                        new Vector3(0.55f, wallH, zSpec.length + 0.3f), pal.wallCol, def.trimColor);
+                        new Vector3(0.55f, wallH, zSpec.length + 0.3f), pal.wallCol, def.trimColor, pal.wallTex);
                 }
 
                 // S-bend floor bridge & shoulder walls
@@ -160,7 +184,9 @@ namespace IronKnuckle
                 bendFloor.transform.position = new Vector3((unionLeft + unionRight) * 0.5f, -0.245f, zEnd);
                 bendFloor.transform.localScale = new Vector3(unionRight - unionLeft, 0.5f, 4.2f);
                 Renderer bendR = bendFloor.GetComponent<Renderer>();
-                bendR.sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(pal.tileA, pal.tileB, unionRight - unionLeft, 4.2f, 2.0f);
+                bendR.sharedMaterial = !string.IsNullOrEmpty(pal.floorTex)
+                    ? StylizedArtFactory.MakeTexturedSurfaceMaterial(pal.floorTex, pal.tileA, unionRight - unionLeft, 4.2f, 4.2f, 0.24f)
+                    : StylizedArtFactory.MakeCheckerFloorMaterial(pal.tileA, pal.tileB, unionRight - unionLeft, 4.2f, 2.0f);
                 bendR.shadowCastingMode = ShadowCastingMode.Off;
 
                 if (Mathf.Abs(leftX - nextLeftX) > 0.2f)
@@ -168,14 +194,14 @@ namespace IronKnuckle
                     float segMin = Mathf.Min(leftX, nextLeftX) - 0.25f;
                     float segMax = Mathf.Max(leftX, nextLeftX) + 0.25f;
                     StylizedProps.BuildStyledWall($"ShoulderWall_Left_Z{r + 1}", staticEnv, new Vector3((segMin + segMax) * 0.5f, wallH * 0.5f, zEnd),
-                        new Vector3(segMax - segMin, wallH, 0.55f), pal.wallCol, def.trimColor);
+                        new Vector3(segMax - segMin, wallH, 0.55f), pal.wallCol, def.trimColor, pal.wallTex);
                 }
                 if (Mathf.Abs(rightX - nextRightX) > 0.2f)
                 {
                     float segMin = Mathf.Min(rightX, nextRightX) - 0.25f;
                     float segMax = Mathf.Max(rightX, nextRightX) + 0.25f;
                     StylizedProps.BuildStyledWall($"ShoulderWall_Right_Z{r + 1}", staticEnv, new Vector3((segMin + segMax) * 0.5f, wallH * 0.5f, zEnd),
-                        new Vector3(segMax - segMin, wallH, 0.55f), pal.wallCol, def.trimColor);
+                        new Vector3(segMax - segMin, wallH, 0.55f), pal.wallCol, def.trimColor, pal.wallTex);
                 }
 
                 float overlapLeft = Mathf.Max(leftX, nextLeftX);
@@ -184,7 +210,7 @@ namespace IronKnuckle
                 float gateCenterX = (overlapLeft + overlapRight) * 0.5f;
 
                 CheckpointPad cpPad = null;
-                if (r > 0 && (r % 2 == 0 || zones.Count <= 2))
+                if (def.levelNumber >= 2 && r >= 1)
                 {
                     float prevLeft = zones[r - 1].centerX - zones[r - 1].width * 0.5f;
                     float prevRight = zones[r - 1].centerX + zones[r - 1].width * 0.5f;
@@ -238,20 +264,30 @@ namespace IronKnuckle
             bossFloor.transform.position = new Vector3(0f, -0.25f, bossZMid);
             bossFloor.transform.localScale = new Vector3(bossWidth, 0.5f, bossLength);
             Renderer bfR = bossFloor.GetComponent<Renderer>();
-            bfR.sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(bPal.tileA, bPal.tileB, bossWidth, bossLength, 2.0f);
+            bfR.sharedMaterial = !string.IsNullOrEmpty(bPal.floorTex)
+                ? StylizedArtFactory.MakeTexturedSurfaceMaterial(bPal.floorTex, bPal.tileA, bossWidth, bossLength, 4.2f, 0.26f)
+                : StylizedArtFactory.MakeCheckerFloorMaterial(bPal.tileA, bPal.tileB, bossWidth, bossLength, 2.0f);
             bfR.shadowCastingMode = ShadowCastingMode.Off;
 
             StylizedProps.BuildStyledWall("Wall_Boss_West", staticEnv, new Vector3(-bossWidth * 0.5f - 0.25f, wallH * 0.5f, bossZMid),
-                new Vector3(0.55f, wallH, bossLength + 0.4f), bPal.wallCol, def.trimColor);
+                new Vector3(0.55f, wallH, bossLength + 0.4f), bPal.wallCol, def.trimColor, bPal.wallTex);
             StylizedProps.BuildStyledWall("Wall_Boss_East", staticEnv, new Vector3(bossWidth * 0.5f + 0.25f, wallH * 0.5f, bossZMid),
-                new Vector3(0.55f, wallH, bossLength + 0.4f), bPal.wallCol, def.trimColor);
+                new Vector3(0.55f, wallH, bossLength + 0.4f), bPal.wallCol, def.trimColor, bPal.wallTex);
             StylizedProps.BuildStyledWall("Wall_Boss_NorthLeft", staticEnv, new Vector3(-4.7f, wallH * 0.5f, bossZEnd + 0.25f),
-                new Vector3(3.6f, wallH, 0.55f), bPal.wallCol, def.trimColor);
+                new Vector3(3.6f, wallH, 0.55f), bPal.wallCol, def.trimColor, bPal.wallTex);
             StylizedProps.BuildStyledWall("Wall_Boss_NorthRight", staticEnv, new Vector3(4.7f, wallH * 0.5f, bossZEnd + 0.25f),
-                new Vector3(3.6f, wallH, 0.55f), bPal.wallCol, def.trimColor);
+                new Vector3(3.6f, wallH, 0.55f), bPal.wallCol, def.trimColor, bPal.wallTex);
 
-            StylizedProps.BuildPottedPlant(staticEnv, new Vector3(-5.2f, 0f, bossZEnd - 1.5f));
-            StylizedProps.BuildPottedPlant(staticEnv, new Vector3(5.2f, 0f, bossZEnd - 1.5f));
+            if (UseUrbanDecor)
+            {
+                StylizedProps.BuildStreetlight(staticEnv, new Vector3(-5.6f, 0f, bossZEnd - 1.8f), 90f);
+                StylizedProps.BuildStreetlight(staticEnv, new Vector3(5.6f, 0f, bossZEnd - 1.8f), -90f);
+            }
+            else
+            {
+                StylizedProps.BuildPottedPlant(staticEnv, new Vector3(-5.2f, 0f, bossZEnd - 1.5f));
+                StylizedProps.BuildPottedPlant(staticEnv, new Vector3(5.2f, 0f, bossZEnd - 1.5f));
+            }
             StylizedProps.BuildCornerPillar(staticEnv, new Vector3(-bossWidth * 0.5f - 0.1f, 0f, bossZEnd + 0.1f), wallH, bPal.wallCol, def.accentNeonColor);
             StylizedProps.BuildCornerPillar(staticEnv, new Vector3(bossWidth * 0.5f + 0.1f, 0f, bossZEnd + 0.1f), wallH, bPal.wallCol, def.accentNeonColor);
             StylizedProps.BuildWallSconce(staticEnv, new Vector3(-bossWidth * 0.5f + 0.08f, 1.85f, bossZMid), 90f, def.accentNeonColor);
@@ -277,40 +313,45 @@ namespace IronKnuckle
             {
                 Level1Bootstrap.SetPrivateField(prevGate, "fogShroudRoot", bossFog);
                 Level1Bootstrap.SetPrivateField(prevGate, "linkedCheckpoint", bossCp);
+                prevGate.RequireAllPriorEnemiesCleared();
             }
 
             SpawnCornermansSponge(entities, new Vector3(-2.6f, 0.55f, bossZStart + 2.8f));
             PowerupType bossPowerup = (def.levelNumber % 2 == 1) ? PowerupType.RageFury : PowerupType.ShockwaveNova;
             PowerupPickup.SpawnInWorld(entities, new Vector3(2.8f, 0f, bossZStart + 3.2f), bossPowerup);
 
-            int backupCount = def.levelNumber == 1 ? 2 : Mathf.Min(4, 1 + def.levelNumber);
-            EnemyController[] backups = new EnemyController[backupCount];
-            Vector3[] backupSpots = new Vector3[]
-            {
-                new Vector3(-2.8f, 0f, bossZMid + 2.8f),
-                new Vector3(2.8f, 0f, bossZMid + 2.8f),
-                new Vector3(-3.0f, 0f, bossZMid - 0.6f),
-                new Vector3(3.0f, 0f, bossZMid - 0.6f)
-            };
-            for (int b = 0; b < backupCount; b++)
-            {
-                int code = (b % 2 == 1 && def.levelNumber >= 3) ? 2 : ((def.levelNumber >= 2 && b == 0) ? 1 : 0);
-                backups[b] = SpawnEnemyByCode(entities, $"BossBackup_{b + 1}", code, backupSpots[b], def);
-            }
+            // Pure 1v1 Solo Boss Showdowns across Chapters 1-5 (zero extra minions alongside the Boss!)
+            EnemyController[] backups = new EnemyController[0];
 
             BossDataSO chapterBossData = Object.Instantiate(Ctx.bossKnucklesData);
             chapterBossData.displayName = def.bossName;
-            chapterBossData.maxHealth = Ctx.bossKnucklesData.maxHealth * def.enemyHpMultiplier;
+            // Longer, funner 1v1 boxing showdowns (~2.8x Boss HP while keeping attack damage fair & unchanged!)
+            chapterBossData.maxHealth = Ctx.bossKnucklesData.maxHealth * def.enemyHpMultiplier * 2.8f;
             chapterBossData.wakeRadius = 8.2f;
             chapterBossData.cashDropCount = 2 + def.levelNumber;
             chapterBossData.cashValue = 5 + def.levelNumber * 2;
             chapterBossData.bodyColor = Color.Lerp(new Color(0.86f, 0.18f, 0.22f), def.accentNeonColor, 0.22f);
 
+            CharacterArchetype bossArch = def.levelNumber == 5 ? CharacterArchetype.MafiaBoss : CharacterArchetype.Boss;
             EnemyController boss = SpawnEnemy(entities, $"Boss_{def.bossName}", chapterBossData,
-                new Vector3(0f, 0f, bossZMid + 1.8f), true, 1.48f, 1.0f, def.enemyDamageMultiplier, false, CharacterArchetype.Boss);
+                new Vector3(0f, 0f, bossZMid + 1.8f), true, 1.48f, 1.0f, def.enemyDamageMultiplier, false, bossArch);
             Level1Bootstrap.SetPrivateField(boss, "bossBackupEnemies", backups);
 
             ExitGate exitGate = BuildExitGate(dynamicEnv, new Vector3(0f, 0f, bossZEnd + 0.1f), def.bossName);
+
+            // LOW-END ANDROID GPU OPTIMIZATION: disable shadow casting on floors, carpets, decals, and decorative props!
+            Renderer[] staticRends = staticEnv.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < staticRends.Length; i++)
+            {
+                Renderer rdr = staticRends[i];
+                if (rdr == null) continue;
+                string n = rdr.gameObject.name;
+                bool isTallStructure = n.StartsWith("Wall_") || n.StartsWith("ShoulderWall_") || n.StartsWith("CornerPillar");
+                if (!isTallStructure)
+                {
+                    rdr.shadowCastingMode = ShadowCastingMode.Off;
+                }
+            }
 
             // CRITICAL OLD-PHONE GPU OPTIMIZATION: Static-batch all non-moving architecture & props into minimal draw calls!
             StaticBatchingUtility.Combine(staticEnv.gameObject);
@@ -350,10 +391,19 @@ namespace IronKnuckle
                 StylizedProps.BuildWallSconce(staticEnv, new Vector3(rightX - 0.06f, 2.05f, zEnd - 3.6f), -90f, def.accentNeonColor);
             }
 
-            StylizedProps.BuildPottedPlant(staticEnv, new Vector3(leftX + 1.0f, 0f, zEnd - 1.4f));
-            StylizedProps.BuildPottedPlant(staticEnv, new Vector3(rightX - 1.0f, 0f, zEnd - 1.4f));
+            if (UseUrbanDecor)
+            {
+                StylizedProps.BuildStreetlight(staticEnv, new Vector3(leftX + 0.7f, 0f, zEnd - 1.6f), 90f);
+                StylizedProps.BuildAlleyTrash(staticEnv, new Vector3(rightX - 0.9f, 0f, zEnd - 1.4f), 45f);
+            }
+            else
+            {
+                StylizedProps.BuildPottedPlant(staticEnv, new Vector3(leftX + 1.0f, 0f, zEnd - 1.4f));
+                StylizedProps.BuildPottedPlant(staticEnv, new Vector3(rightX - 1.0f, 0f, zEnd - 1.4f));
+            }
 
-            bool placeOnRight = (zSpec.hasWaveBuilding && !zSpec.buildingOnRight) || (zSpec.hasSideWing && !zSpec.sideWingOnRight);
+            // Never place zone cover props on the same wall as a side-wing archway!
+            bool placeOnRight = rightOpen ? false : (leftOpen ? true : (zSpec.hasWaveBuilding && !zSpec.buildingOnRight));
             float coverSideX = placeOnRight ? (rightX - 1.55f) : (leftX + 1.55f);
             float coverRot = placeOnRight ? -90f : 90f;
 
@@ -381,26 +431,19 @@ namespace IronKnuckle
             deck.transform.position = new Vector3(0f, -1.65f, zMid);
             deck.transform.localScale = new Vector3(84f, 0.5f, totalLen);
             DestroyCollider(deck);
-            Color deckA = Color.Lerp(new Color(0.11f, 0.13f, 0.19f), def.accentNeonColor, 0.06f);
-            Color deckB = Color.Lerp(new Color(0.09f, 0.11f, 0.16f), def.accentNeonColor, 0.04f);
+            Color deckCol = Color.Lerp(new Color(0.18f, 0.20f, 0.28f), def.accentNeonColor, 0.08f);
             Renderer deckR = deck.GetComponent<Renderer>();
-            deckR.sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(deckA, deckB, 84f, totalLen, 4.5f);
+            deckR.sharedMaterial = StylizedArtFactory.MakeTexturedSurfaceMaterial("Ch1_Alley_Asphalt", deckCol, 84f, totalLen, 7.5f, 0.16f);
             deckR.receiveShadows = false;
             deckR.shadowCastingMode = ShadowCastingMode.Off;
 
-            Color roofBlock = new Color(0.15f, 0.18f, 0.26f);
-            Color roofTrim = Color.Lerp(roofBlock, def.accentNeonColor, 0.35f);
-            for (float z = zMin; z <= zMax; z += 22f)
+            int variant = 0;
+            for (float z = zMin; z <= zMax; z += 18f)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    float bx = side * (24.5f + ((Mathf.Abs(Mathf.RoundToInt(z)) % 3) * 2.2f));
-                    float bh = 3.2f + (Mathf.Abs(Mathf.RoundToInt(z + side * 7)) % 4) * 1.4f;
-                    GameObject bldg = MakeBox($"CityBlock_{side}_{Mathf.RoundToInt(z)}", staticEnv,
-                        new Vector3(bx, -1.4f + bh * 0.5f, z), new Vector3(7.5f, bh, 11.0f), roofBlock, false);
-                    DestroyCollider(bldg);
-                    GameObject cap = MakeBox("RoofTrim", bldg.transform, new Vector3(0f, 0.51f, 0f), new Vector3(1.03f, 0.08f, 1.03f), roofTrim, false);
-                    DestroyCollider(cap);
+                    float bx = side * (22.0f + ((Mathf.Abs(Mathf.RoundToInt(z)) % 3) * 2.0f));
+                    StylizedProps.BuildSkylineBuilding(staticEnv, new Vector3(bx, -1.4f, z), side < 0 ? 90f : -90f, variant++);
                 }
             }
         }
@@ -490,9 +533,9 @@ namespace IronKnuckle
             float doorEdgeX = zSpec.sideWingOnRight ? rightX : leftX;
             float wingCenterX = doorEdgeX + sideSign * (wingW * 0.5f + 0.25f);
 
-            Color wTileA = zSpec.sideWingOnRight ? new Color(0.76f, 0.88f, 0.98f) : new Color(0.78f, 0.94f, 0.88f);
-            Color wTileB = zSpec.sideWingOnRight ? new Color(0.66f, 0.80f, 0.94f) : new Color(0.68f, 0.86f, 0.80f);
-            Color wWall = zSpec.sideWingOnRight ? new Color(0.42f, 0.64f, 0.86f) : new Color(0.36f, 0.72f, 0.62f);
+            RoomPalette wingPal = GetRoomPalette(zoneIdx);
+            Color wFloorTint = Color.Lerp(wingPal.tileA, new Color(0.55f, 0.65f, 0.78f), 0.25f);
+            Color wWall = Color.Lerp(wingPal.wallCol, new Color(0.45f, 0.56f, 0.72f), 0.28f);
 
             GameObject wFloor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wFloor.name = $"Floor_SideWing_Z{zoneIdx + 1}_{zSpec.sideWingName}";
@@ -500,7 +543,9 @@ namespace IronKnuckle
             wFloor.transform.position = new Vector3(wingCenterX, -0.25f, zMid);
             wFloor.transform.localScale = new Vector3(wingW, 0.5f, wingL);
             Renderer wfR = wFloor.GetComponent<Renderer>();
-            wfR.sharedMaterial = StylizedArtFactory.MakeCheckerFloorMaterial(wTileA, wTileB, wingW, wingL, 2.0f);
+            wfR.sharedMaterial = !string.IsNullOrEmpty(wingPal.floorTex)
+                ? StylizedArtFactory.MakeTexturedSurfaceMaterial(wingPal.floorTex, wFloorTint, wingW, wingL, 4.0f, 0.24f)
+                : StylizedArtFactory.MakeCheckerFloorMaterial(wFloorTint, Color.Lerp(wFloorTint, Color.black, 0.14f), wingW, wingL, 2.0f);
             wfR.shadowCastingMode = ShadowCastingMode.Off;
 
             GameObject bridge = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -509,16 +554,16 @@ namespace IronKnuckle
             bridge.transform.position = new Vector3(doorEdgeX + sideSign * 0.15f, -0.245f, zMid);
             bridge.transform.localScale = new Vector3(2.2f, 0.5f, 4.6f);
             Renderer brR = bridge.GetComponent<Renderer>();
-            brR.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(0.76f, 0.78f, 0.84f), 0.22f);
+            brR.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(0.44f, 0.48f, 0.56f), 0.22f);
             brR.shadowCastingMode = ShadowCastingMode.Off;
 
             float farX = wingCenterX + sideSign * (wingW * 0.5f + 0.25f);
             StylizedProps.BuildStyledWall($"Wall_Wing{zoneIdx + 1}_Far", staticEnv, new Vector3(farX, wallH * 0.5f, zMid),
-                new Vector3(0.55f, wallH, wingL + 0.5f), wWall, def.trimColor);
+                new Vector3(0.55f, wallH, wingL + 0.5f), wWall, def.trimColor, wingPal.wallTex);
             StylizedProps.BuildStyledWall($"Wall_Wing{zoneIdx + 1}_North", staticEnv, new Vector3(wingCenterX, wallH * 0.5f, zMid + wingL * 0.5f + 0.25f),
-                new Vector3(wingW + 0.6f, wallH, 0.55f), wWall, def.trimColor);
+                new Vector3(wingW + 0.6f, wallH, 0.55f), wWall, def.trimColor, wingPal.wallTex);
             StylizedProps.BuildStyledWall($"Wall_Wing{zoneIdx + 1}_South", staticEnv, new Vector3(wingCenterX, wallH * 0.5f, zMid - wingL * 0.5f - 0.25f),
-                new Vector3(wingW + 0.6f, wallH, 0.55f), wWall, def.trimColor);
+                new Vector3(wingW + 0.6f, wallH, 0.55f), wWall, def.trimColor, wingPal.wallTex);
 
             Color frameDark = new Color(0.18f, 0.22f, 0.30f);
             MakeBox($"ArchPillar_S_{zoneIdx}", staticEnv, new Vector3(doorEdgeX + sideSign * 0.25f, wallH * 0.5f, zMid - 2.35f),
@@ -526,25 +571,44 @@ namespace IronKnuckle
             MakeBox($"ArchPillar_N_{zoneIdx}", staticEnv, new Vector3(doorEdgeX + sideSign * 0.25f, wallH * 0.5f, zMid + 2.35f),
                 new Vector3(0.75f, wallH + 0.2f, 0.45f), frameDark);
 
-            StylizedProps.BuildPottedPlant(staticEnv, new Vector3(wingCenterX - sideSign * 3.8f, 0f, zMid + 4.1f));
-            StylizedProps.BuildPottedPlant(staticEnv, new Vector3(wingCenterX - sideSign * 3.8f, 0f, zMid - 4.1f));
-            StylizedProps.BuildOfficeDesk(staticEnv, new Vector3(wingCenterX + sideSign * 2.2f, 0f, zMid + 3.6f), zSpec.sideWingOnRight ? -90f : 90f);
-            StylizedProps.BuildLockers(staticEnv, new Vector3(wingCenterX + sideSign * 1.2f, 0f, zMid - 4.2f), 0f);
+            // Clear glowing golden directional strip at the side-wing doorway so players always spot the keycard room!
+            GameObject wingGuideStrip = MakeBox($"SideWingGuideStrip_Z{zoneIdx + 1}", staticEnv,
+                new Vector3(doorEdgeX - sideSign * 0.65f, 0.025f, zMid), new Vector3(1.5f, 0.05f, 2.2f), new Color(1f, 0.84f, 0.16f), false);
+            DestroyCollider(wingGuideStrip);
+            wingGuideStrip.GetComponent<Renderer>().sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.84f, 0.16f), 0.7f, 0.2f, true);
+            wingGuideStrip.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            if (UseUrbanDecor)
+            {
+                StylizedProps.BuildDumpster(staticEnv, new Vector3(wingCenterX + sideSign * 2.2f, 0f, zMid + 3.8f), zSpec.sideWingOnRight ? -90f : 90f);
+                StylizedProps.BuildCrateStack(staticEnv, new Vector3(wingCenterX + sideSign * 1.2f, 0f, zMid - 4.0f), 12f);
+                StylizedProps.BuildBarrelProp(staticEnv, new Vector3(wingCenterX - sideSign * 3.6f, 0f, zMid + 3.9f));
+                StylizedProps.BuildAlleyTrash(staticEnv, new Vector3(wingCenterX - sideSign * 3.6f, 0f, zMid - 3.9f), 30f);
+            }
+            else
+            {
+                StylizedProps.BuildPottedPlant(staticEnv, new Vector3(wingCenterX - sideSign * 3.8f, 0f, zMid + 4.1f));
+                StylizedProps.BuildPottedPlant(staticEnv, new Vector3(wingCenterX - sideSign * 3.8f, 0f, zMid - 4.1f));
+                StylizedProps.BuildOfficeDesk(staticEnv, new Vector3(wingCenterX + sideSign * 2.2f, 0f, zMid + 3.6f), zSpec.sideWingOnRight ? -90f : 90f);
+                StylizedProps.BuildLockers(staticEnv, new Vector3(wingCenterX + sideSign * 1.2f, 0f, zMid - 4.2f), 0f);
+            }
             BuildExplosiveBarrel(dynamicEnv, new Vector3(wingCenterX, 0f, zMid - 2.0f));
 
             SpawnCornermansSponge(entities, new Vector3(wingCenterX + sideSign * 3.5f, 0.55f, zMid - 3.6f));
             PowerupType wingPowerup = (zoneIdx % 2 == 0) ? PowerupType.ShockwaveNova : PowerupType.RageFury;
             PowerupPickup.SpawnInWorld(entities, new Vector3(wingCenterX + sideSign * 3.2f, 0f, zMid + 3.1f), wingPowerup);
 
+            float deepZOffset = (zoneIdx % 2 == 0) ? 2.6f : -2.6f;
             int[] guardCodes = (zSpec.sideWingEnemies != null && zSpec.sideWingEnemies.Length > 0) ? zSpec.sideWingEnemies : new int[] { 0, 0 };
             for (int g = 0; g < guardCodes.Length; g++)
             {
-                float gx = wingCenterX + sideSign * (g % 2 == 0 ? 0.6f : 2.6f);
-                float gz = zMid + ((g - (guardCodes.Length - 1) * 0.5f) * 2.4f);
+                // Position guards between the archway and the deep keycard pedestal so players fight to earn it
+                float gx = wingCenterX + sideSign * (g % 2 == 0 ? 0.4f : 2.3f);
+                float gz = zMid + ((g - (guardCodes.Length - 1) * 0.5f) * 2.1f) + deepZOffset * 0.35f;
                 SpawnEnemyByCode(entities, $"WingGuard_Z{zoneIdx + 1}_{g + 1}", guardCodes[g], new Vector3(gx, 0f, gz), def);
             }
 
-            Vector3 keyPos = new Vector3(wingCenterX + sideSign * 3.6f, 0f, zMid);
+            Vector3 keyPos = new Vector3(wingCenterX + sideSign * 4.1f, 0f, zMid + deepZOffset);
             GameObject keyPed = MakeBox($"KeycardPedestal_Z{zoneIdx + 1}", staticEnv, keyPos + new Vector3(0f, 0.14f, 0f), new Vector3(1.10f, 0.28f, 1.10f), new Color(0.18f, 0.22f, 0.32f), false);
             DestroyCollider(keyPed);
             GameObject keyRim = MakeBox("PedestalGoldTop", keyPed.transform, new Vector3(0f, 0.54f, 0f), new Vector3(1.06f, 0.16f, 1.06f), new Color(1f, 0.84f, 0.16f), false);
@@ -581,7 +645,7 @@ namespace IronKnuckle
                 DestroyCollider(reader);
                 GameObject led = MakeBox("KeycardStatusLED", reader.transform, new Vector3(0f, 0.22f, -0.46f), new Vector3(0.62f, 0.26f, 0.25f), new Color(1f, 0.18f, 0.22f), false);
                 DestroyCollider(led);
-                mainGate.ConfigureKeycardRequirement(led.GetComponent<Renderer>());
+                mainGate.ConfigureKeycardRequirement(led.GetComponent<Renderer>(), zSpec.sideWingOnRight ? "RIGHT" : "LEFT");
             }
         }
 
@@ -590,9 +654,9 @@ namespace IronKnuckle
         {
             for (int i = 0; i < zSpec.staticEnemyCount; i++)
             {
-                float zPos = zoneIdx == 0
-                    ? (13.0f + i * 2.4f)
-                    : Mathf.Lerp(zStart + 5.5f, zEnd - 3.5f, (i + 0.5f) / Mathf.Max(1, zSpec.staticEnemyCount));
+                float minZ = zoneIdx == 0 ? (zStart + 7.5f) : (zStart + 4.5f);
+                float maxZ = zEnd - 3.2f;
+                float zPos = Mathf.Lerp(minZ, maxZ, (i + 0.5f) / Mathf.Max(1, zSpec.staticEnemyCount));
                 float xPos = zSpec.centerX + ((i % 2 == 0) ? -1.6f : 1.6f);
                 int code = 0;
                 if (def.levelNumber >= 2 && i % 2 == 1) code = 1;
@@ -621,11 +685,14 @@ namespace IronKnuckle
 
         protected EnemyController SpawnEnemyByCode(Transform parent, string name, int code, Vector3 pos, LevelDefinitionSO def)
         {
-            EnemyDataSO d = code == 2 ? Ctx.armoredBouncerData : (code == 1 ? Ctx.fastKnifeThugData : Ctx.basicThugData);
+            EnemyDataSO d = code == 2 ? Ctx.armoredBouncerData : (code == 1 || code == 4 ? Ctx.fastKnifeThugData : Ctx.basicThugData);
             CharacterArchetype arch = code == 2 ? CharacterArchetype.ArmoredBouncer
-                : (code == 1 ? CharacterArchetype.FastKnifeThug : CharacterArchetype.StreetThug);
-            float scale = code == 2 ? 1.15f : (code == 1 ? 0.96f : 1.02f);
-            return SpawnEnemy(parent, name, d, pos, false, scale, def.enemyHpMultiplier, def.enemyDamageMultiplier, code == 1, arch);
+                : (code == 1 ? CharacterArchetype.FastKnifeThug
+                    : (code == 3 ? CharacterArchetype.SuitBodyguard
+                        : (code == 4 ? CharacterArchetype.BloodhoundRival : CharacterArchetype.StreetThug)));
+            float scale = code == 2 ? 1.15f : (code == 4 ? 1.10f : (code == 3 ? 1.08f : (code == 1 ? 0.96f : 1.02f)));
+            float hpMult = def.enemyHpMultiplier * (code == 4 ? 1.35f : (code == 3 ? 1.15f : 1.0f));
+            return SpawnEnemy(parent, name, d, pos, false, scale, hpMult, def.enemyDamageMultiplier, code == 1, arch);
         }
 
         protected EnemyController SpawnEnemy(Transform parent, string name, EnemyDataSO data, Vector3 pos, bool isBoss, float scale,
@@ -652,19 +719,27 @@ namespace IronKnuckle
                     ? new Color(0.84f, 0.22f, 0.62f)
                     : (archetype == CharacterArchetype.ArmoredBouncer
                         ? new Color(0.24f, 0.36f, 0.62f)
-                        : data.bodyColor));
+                        : (archetype == CharacterArchetype.SuitBodyguard
+                            ? new Color(0.14f, 0.16f, 0.22f)
+                            : (archetype == CharacterArchetype.BloodhoundRival
+                                ? new Color(0.62f, 0.12f, 0.16f)
+                                : (archetype == CharacterArchetype.MafiaBoss
+                                    ? new Color(0.94f, 0.94f, 0.96f)
+                                    : data.bodyColor)))));
 
             CharacterAnimatorRig rig = CharacterAnimatorRig.BuildHumanoidOn(enemyObj, archetype, outfitCol, scale);
 
-            GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "TelegraphDangerRing";
+            // Crisp hollow amber/yellow-orange (#FFB300) warning ring mesh (NEVER a solid red disc!)
+            GameObject ring = new GameObject("TelegraphDangerRing");
             ring.transform.SetParent(enemyObj.transform, false);
-            ring.transform.localPosition = new Vector3(0f, 0.04f, 0f);
-            ring.transform.localScale = new Vector3(2.2f, 0.02f, 2.2f);
-            DestroyCollider(ring);
-            Renderer ringRend = ring.GetComponent<Renderer>();
-            ringRend.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.15f, 0.15f), 0.25f, 0f, true);
+            ring.transform.localPosition = new Vector3(0f, 0.055f, 0f);
+            ring.transform.localScale = new Vector3(2.2f, 1f, 2.2f);
+            MeshFilter ringMf = ring.AddComponent<MeshFilter>();
+            ringMf.sharedMesh = GetSharedHollowWarningRingMesh();
+            MeshRenderer ringRend = ring.AddComponent<MeshRenderer>();
+            ringRend.sharedMaterial = StylizedArtFactory.MakeSolidMaterial(new Color(1f, 0.70f, 0.0f), 0.1f, 0f, true);
             ringRend.shadowCastingMode = ShadowCastingMode.Off;
+            ringRend.receiveShadows = false;
 
             GameObject zzz = BuildCrispWorldLabel(enemyObj.transform, new Vector3(0f, 2.35f * scale, 0f), "Zzz", new Color(0.35f, 0.85f, 1f), 4.2f);
 
@@ -680,12 +755,17 @@ namespace IronKnuckle
             GameObject hpFill = MakeBox("HpFill", hpFillPivot.transform, Vector3.zero, Vector3.one, isBoss ? new Color(1f, 0.22f, 0.20f) : new Color(0.96f, 0.30f, 0.22f), false);
             DestroyCollider(hpFill);
 
+            // Overhead Shield Bar stacked cleanly above HP bar (visible while armored/shielded)
+            GameObject shieldBar = MakeBox("ShieldBar", hpRoot.transform, new Vector3(0f, 0.15f, 0f), new Vector3(1.10f * scale, 0.08f, 0.07f), new Color(0.20f, 0.90f, 1f), true);
+            DestroyCollider(shieldBar);
+
             EnemyController ec = enemyObj.AddComponent<EnemyController>();
             Level1Bootstrap.SetPrivateField(ec, "data", data);
             Level1Bootstrap.SetPrivateField(ec, "isBoss", isBoss);
             Level1Bootstrap.SetPrivateField(ec, "visualRoot", rig.visualRoot);
             Level1Bootstrap.SetPrivateField(ec, "animatorRig", rig);
             Level1Bootstrap.SetPrivateField(ec, "armorShieldVisual", rig.armorShieldVisual);
+            Level1Bootstrap.SetPrivateField(ec, "shieldBarRoot", shieldBar);
             Level1Bootstrap.SetPrivateField(ec, "telegraphRing", ring.transform);
             Level1Bootstrap.SetPrivateField(ec, "telegraphRingRenderer", ringRend);
             Level1Bootstrap.SetPrivateField(ec, "sleepIndicator", zzz);
@@ -766,6 +846,45 @@ namespace IronKnuckle
             return fogRoot;
         }
 
+        private static Mesh sharedHollowWarningRingMesh;
+
+        protected static Mesh GetSharedHollowWarningRingMesh()
+        {
+            if (sharedHollowWarningRingMesh != null) return sharedHollowWarningRingMesh;
+            const int segs = 32;
+            const float innerR = 0.78f;
+            const float outerR = 1.00f;
+            Mesh m = new Mesh { name = "HollowAmberWarningRing" };
+            Vector3[] verts = new Vector3[segs * 2];
+            Vector3[] norms = new Vector3[segs * 2];
+            int[] tris = new int[segs * 6];
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                float c = Mathf.Cos(a);
+                float s = Mathf.Sin(a);
+                verts[i * 2]     = new Vector3(c * innerR, 0f, s * innerR);
+                verts[i * 2 + 1] = new Vector3(c * outerR, 0f, s * outerR);
+                norms[i * 2]     = Vector3.up;
+                norms[i * 2 + 1] = Vector3.up;
+
+                int next = (i + 1) % segs;
+                int t = i * 6;
+                tris[t]     = i * 2;
+                tris[t + 1] = next * 2 + 1;
+                tris[t + 2] = i * 2 + 1;
+                tris[t + 3] = i * 2;
+                tris[t + 4] = next * 2;
+                tris[t + 5] = next * 2 + 1;
+            }
+            m.vertices = verts;
+            m.normals = norms;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            sharedHollowWarningRingMesh = m;
+            return sharedHollowWarningRingMesh;
+        }
+
         protected static CheckpointPad BuildCheckpointPad(Transform parent, Vector3 pos, bool startReady)
         {
             GameObject cpRoot = new GameObject("CheckpointPad");
@@ -791,21 +910,42 @@ namespace IronKnuckle
 
         protected static void BuildExplosiveBarrel(Transform parent, Vector3 pos)
         {
-            GameObject barrel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            barrel.name = "ExplosiveOilBarrel";
-            barrel.transform.SetParent(parent, false);
-            barrel.transform.position = pos + Vector3.up * 0.72f;
-            barrel.transform.localScale = new Vector3(0.92f, 0.72f, 0.92f);
-            SetColor(barrel, new Color(0.92f, 0.18f, 0.16f), true);
+            GameObject root = new GameObject("ExplosiveOilBarrel");
+            root.transform.SetParent(parent, false);
+            root.transform.position = pos;
 
-            GameObject stripe = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            stripe.name = "HazardBand";
-            stripe.transform.SetParent(barrel.transform, false);
-            stripe.transform.localScale = new Vector3(1.05f, 0.28f, 1.05f);
-            DestroyCollider(stripe);
-            SetColor(stripe, new Color(1f, 0.86f, 0.14f), false);
+            GameObject model = StylizedProps.SpawnPropPrefab("Prop_BarrelExplosive", root.transform, pos, 0f, 1.0f);
+            if (model != null)
+            {
+                // Crisp crimson/amber danger ring + bright red tint so players immediately spot explosive barrels!
+                Renderer[] rs = model.GetComponentsInChildren<Renderer>();
+                Material dangerMat = StylizedArtFactory.MakeSolidMaterial(new Color(0.92f, 0.18f, 0.16f), 0.38f, 0.08f, false);
+                for (int i = 0; i < rs.Length; i++) rs[i].sharedMaterial = dangerMat;
 
-            barrel.AddComponent<ExplosiveBarrel>();
+                GameObject band = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                band.name = "HazardBand";
+                band.transform.SetParent(root.transform, false);
+                band.transform.localPosition = new Vector3(0f, 0.62f, 0f);
+                band.transform.localScale = new Vector3(0.98f, 0.14f, 0.98f);
+                DestroyCollider(band);
+                SetColor(band, new Color(1f, 0.84f, 0.14f), false);
+            }
+            else
+            {
+                GameObject fallback = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                fallback.transform.SetParent(root.transform, false);
+                fallback.transform.localPosition = Vector3.up * 0.62f;
+                fallback.transform.localScale = new Vector3(0.90f, 0.62f, 0.90f);
+                DestroyCollider(fallback);
+                SetColor(fallback, new Color(0.92f, 0.18f, 0.16f), true);
+            }
+
+            CapsuleCollider col = root.AddComponent<CapsuleCollider>();
+            col.center = new Vector3(0f, 0.62f, 0f);
+            col.radius = 0.52f;
+            col.height = 1.24f;
+
+            root.AddComponent<ExplosiveBarrel>();
         }
 
         protected static ExitGate BuildExitGate(Transform parent, Vector3 pos, string bossName)

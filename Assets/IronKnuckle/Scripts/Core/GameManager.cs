@@ -23,7 +23,10 @@ namespace IronKnuckle
         public int score;
         public float healthPercent;
         public int interrupts;
+        public int maxCombo;
+        public float streakMultiplier;
         public bool hasCheckpoint;
+        public int checkpointRespawnsRemaining;
         public bool starTime, starHealth, starInterrupts;
         public int StarCount => (starTime ? 1 : 0) + (starHealth ? 1 : 0) + (starInterrupts ? 1 : 0);
     }
@@ -79,8 +82,12 @@ namespace IronKnuckle
         public bool BossDefeated { get; private set; }
         public int LastResumeFrame { get; private set; } = -1;
 
+        public const int MaxCheckpointRespawns = 3;
         public bool HasCheckpoint { get; private set; }
         public Vector3 CheckpointPosition { get; private set; }
+        public int CheckpointRespawnsUsed { get; private set; }
+        public int CheckpointRespawnsRemaining => Mathf.Max(0, MaxCheckpointRespawns - CheckpointRespawnsUsed);
+        public bool CanRespawnAtCheckpoint => HasCheckpoint && CheckpointRespawnsRemaining > 0;
         public RunResult LastRunResult { get; private set; }
         public bool AdRewardClaimedForRun { get; private set; }
 
@@ -93,6 +100,7 @@ namespace IronKnuckle
         private int pendingUpgrades;
         private bool upgradeRoutineRunning;
         private float hitStopEndRealtime;
+        private static bool splashShownOnce;
 
         private void Awake()
         {
@@ -157,10 +165,18 @@ namespace IronKnuckle
         {
             Time.timeScale = 1f;
             StopAllCoroutines();
-            StartCoroutine(LoadMainMenuSceneRoutine());
+            StartCoroutine(LoadMainMenuSceneRoutine(false));
         }
 
-        private IEnumerator LoadMainMenuSceneRoutine()
+        /// <summary>Cleanly closes EndModal/gameplay, returns to Menu state, and opens Fight Shop (Upgrades) directly on top.</summary>
+        public void OpenUpgradesFromEnd()
+        {
+            Time.timeScale = 1f;
+            StopAllCoroutines();
+            StartCoroutine(LoadMainMenuSceneRoutine(true));
+        }
+
+        private IEnumerator LoadMainMenuSceneRoutine(bool openShopImmediately = false)
         {
             State = GameState.Loading;
             ActiveBoss = null;
@@ -198,7 +214,23 @@ namespace IronKnuckle
             Resources.UnloadUnusedAssets();
 
             State = GameState.MainMenu;
-            if (menuFlow != null) menuFlow.ShowMainMenu();
+            if (menuFlow != null)
+            {
+                if (openShopImmediately)
+                {
+                    splashShownOnce = true;
+                    menuFlow.ShowShop(false);
+                }
+                else if (!splashShownOnce)
+                {
+                    splashShownOnce = true;
+                    menuFlow.ShowSplashThenMainMenu();
+                }
+                else
+                {
+                    menuFlow.ShowMainMenu();
+                }
+            }
             if (AudioManager.Instance != null) AudioManager.Instance.PlayMenuMusic();
         }
 
@@ -226,6 +258,18 @@ namespace IronKnuckle
         {
             Time.timeScale = 1f;
             State = GameState.Loading;
+
+            LevelDefinitionSO def = levelBuilder != null ? levelBuilder.GetLevelDefinition(levelNumber) : null;
+            string title = def != null ? $"CHAPTER {def.levelNumber}: {def.chapterName.ToUpper()}" : $"LEVEL {levelNumber}";
+            string tip = def != null ? def.subtitle : "Tap JAB to interrupt red wind-ups and UPPERCUT to shatter shields!";
+
+            // Signature "Boxing-Punch" Level Transition on EVERY level entry (MainMenu, Chapters Map, Next Chapter, Retry)!
+            BoxingPunchTransition punchFx = BoxingPunchTransition.GetOrCreate();
+            yield return punchFx.PlayLevelTransition(title, () => LoadAndBuildLevelWhileCovered(levelNumber, def, title, tip));
+        }
+
+        private IEnumerator LoadAndBuildLevelWhileCovered(int levelNumber, LevelDefinitionSO def, string title, string tip)
+        {
             ResetRunCounters();
 
             if (upgradePanel != null) upgradePanel.Hide();
@@ -235,12 +279,7 @@ namespace IronKnuckle
                 hud.HideKeycardObjective();
                 hud.SetGameplayHudVisible(false);
             }
-
-            LevelDefinitionSO def = levelBuilder != null ? levelBuilder.GetLevelDefinition(levelNumber) : null;
-            string title = def != null ? $"CHAPTER {def.levelNumber}: {def.chapterName.ToUpper()}" : $"LEVEL {levelNumber}";
-            string tip = def != null ? def.subtitle : "Use JAB [1] to interrupt red flashes and UPPERCUT [3] to break blue shields!";
-
-            if (menuFlow != null) menuFlow.ShowLoadingScreen(title, tip);
+            if (menuFlow != null) menuFlow.HideAllMenus();
 
             string targetScene = GetSceneNameForLevel(levelNumber);
             if (Application.CanStreamedLevelBeLoaded(targetScene))
@@ -248,14 +287,11 @@ namespace IronKnuckle
                 AsyncOperation op = SceneManager.LoadSceneAsync(targetScene);
                 while (op != null && !op.isDone)
                 {
-                    if (menuFlow != null) menuFlow.SetLoadingProgress(op.progress * 0.7f);
                     yield return null;
                 }
             }
 
-            // Build the level immediately after scene activation — zero artificial wait!
             if (levelBuilder != null) levelBuilder.BuildLevelWorld(levelNumber);
-            if (menuFlow != null) menuFlow.SetLoadingProgress(1f);
             yield return null;
 
             ActivateGameplayHUD(def, title, tip);
@@ -293,6 +329,7 @@ namespace IronKnuckle
             ActiveBoss = null;
             BossDefeated = false;
             HasCheckpoint = false;
+            CheckpointRespawnsUsed = 0;
             AdRewardClaimedForRun = false;
             if (levelBuilder != null) levelBuilder.ShowMainMenuShowcase(false);
         }
@@ -304,11 +341,10 @@ namespace IronKnuckle
             {
                 hud.BindPlayer(playerHealth, playerCombat, playerHealth != null ? playerHealth.GetComponent<PlayerInputReader>() : null);
                 hud.SetGameplayHudVisible(true);
-                hud.ShowBanner(title, def != null ? def.accentNeonColor : Color.cyan, 2.2f);
-                if (!string.IsNullOrEmpty(tip)) hud.ShowHint(tip, 4.0f);
+                hud.ShowBanner(title, def != null ? def.accentNeonColor : Color.cyan, 1.55f);
             }
 
-            if (AudioManager.Instance != null) AudioManager.Instance.PlayCombatMusic();
+            if (AudioManager.Instance != null) AudioManager.Instance.PlayChapterMusic(CurrentLevelNumber);
             State = GameState.Playing;
             ApplyTimeScale();
         }
@@ -390,12 +426,30 @@ namespace IronKnuckle
 
         public void RespawnAtCheckpoint()
         {
-            if (!HasCheckpoint || playerHealth == null) return;
+            if (!CanRespawnAtCheckpoint || playerHealth == null)
+            {
+                SfxPlayer.Play(SfxType.Blocked);
+                return;
+            }
+            CheckpointRespawnsUsed++;
             if (endPanel != null) endPanel.Hide();
             State = GameState.Playing;
             ApplyTimeScale();
             playerHealth.RespawnAtCheckpoint(CheckpointPosition);
+
+            // Reset all still-living enemies & bosses in the remaining section(s) to 100% HP & spawn origin!
+            // Prior already-cleared sections remain cleared.
+            EnemyController.ResetAllLivingEnemiesForCheckpointRespawn();
+            ActiveBoss = null;
+
             SfxPlayer.Play(SfxType.Checkpoint);
+            if (hud != null)
+            {
+                string leftTxt = CheckpointRespawnsRemaining > 0
+                    ? $"CHECKPOINT! ({CheckpointRespawnsRemaining} LEFT)"
+                    : "FINAL CHECKPOINT RESPAWN!";
+                hud.ShowBanner(leftTxt, new Color(0.28f, 0.88f, 1f), 1.6f);
+            }
         }
 
         // ---------------------------------------------------------------- Economy & Stats
@@ -534,7 +588,7 @@ namespace IronKnuckle
             {
                 string bossLabel = CurrentLevelDef != null ? CurrentLevelDef.bossName.ToUpper() : "THE BOSS";
                 hud.ShowBanner($"{bossLabel} DEFEATED!\nEXIT GATE OPEN!", new Color(0.25f, 1f, 0.45f), 2.8f);
-                hud.ShowHint("Walk through the glowing GREEN Exit Gate at the top to collect your bounty!", 6f);
+                hud.ShowHint("Head to the GREEN Exit Gate at the top!", 5f);
             }
             SfxPlayer.Play(SfxType.GateOpen);
             CameraFollow.Shake(0.45f, 0.55f);
@@ -561,7 +615,21 @@ namespace IronKnuckle
             int targetInt = CurrentLevelDef != null ? CurrentLevelDef.targetInterrupts : 3;
             int clearBonus = won && CurrentLevelDef != null ? CurrentLevelDef.clearBonusCash : 0;
 
-            int totalEarned = Cash + clearBonus;
+            float hpPct = playerHealth != null ? playerHealth.HealthNormalized : 0f;
+            float streakMult = 1.0f;
+            if (won)
+            {
+                if (MaxCombo >= 15) streakMult = 1.50f;
+                else if (MaxCombo >= 8) streakMult = 1.25f;
+                else if (MaxCombo >= 4) streakMult = 1.15f;
+                if (hpPct >= 0.90f) streakMult += 0.15f;
+            }
+
+            int totalEarned = Mathf.RoundToInt((Cash + clearBonus) * streakMult);
+            if (won && SaveManager.Data.vipAdsRemoved)
+            {
+                totalEarned *= 2;
+            }
             int score = totalEarned * 10 + Kills * 50 + JabInterrupts * 75 + (won ? 500 : 0);
 
             RunResult result = new RunResult
@@ -575,9 +643,12 @@ namespace IronKnuckle
                 clearBonus = clearBonus,
                 totalEarned = totalEarned,
                 score = score,
-                healthPercent = playerHealth != null ? playerHealth.HealthNormalized : 0f,
+                healthPercent = hpPct,
                 interrupts = JabInterrupts,
-                hasCheckpoint = HasCheckpoint
+                maxCombo = MaxCombo,
+                streakMultiplier = streakMult,
+                hasCheckpoint = HasCheckpoint,
+                checkpointRespawnsRemaining = CheckpointRespawnsRemaining
             };
             result.starTime = won && result.time <= targetTime;
             result.starHealth = won && result.healthPercent >= targetHp;
@@ -614,6 +685,8 @@ namespace IronKnuckle
 
         public void Restart()
         {
+            // Full level restart (resets checkpoint respawns counter to 3).
+            // Checkpoint respawns are triggered exclusively via RespawnAtCheckpoint() so the 3x cap is strictly enforced!
             StartLevel(CurrentLevelNumber);
         }
 

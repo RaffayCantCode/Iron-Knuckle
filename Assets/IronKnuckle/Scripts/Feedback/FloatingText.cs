@@ -16,8 +16,8 @@ namespace IronKnuckle
 
         private TextMeshPro tmpMesh;
         private Color baseColor;
-        private float baseFontSize = 5.4f;
-        private float lifetime = 0.85f;
+        private float baseFontSize = 2.8f;
+        private float lifetime = 0.55f;
         private float elapsed;
         private Vector3 floatVelocity;
 
@@ -52,7 +52,7 @@ namespace IronKnuckle
             TMP_FontAsset font = UILabel.DisplayTmpFont;
             if (font != null) tmp.font = font;
             if (UILabel.DisplayOutlineMaterial != null) tmp.fontSharedMaterial = UILabel.DisplayOutlineMaterial;
-            tmp.fontSize = 5.4f;
+            tmp.fontSize = 2.8f;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.richText = false;
@@ -75,8 +75,8 @@ namespace IronKnuckle
 
             baseColor = color;
             elapsed = 0f;
-            lifetime = 0.85f;
-            floatVelocity = new Vector3(Random.Range(-0.35f, 0.35f), 2.1f, Random.Range(-0.2f, 0.35f));
+            lifetime = 0.55f;
+            floatVelocity = new Vector3(Random.Range(-0.25f, 0.25f), 1.35f, Random.Range(-0.15f, 0.25f));
         }
 
         private void LateUpdate()
@@ -84,7 +84,7 @@ namespace IronKnuckle
             float dt = Time.deltaTime;
             elapsed += dt;
             transform.position += floatVelocity * dt;
-            floatVelocity = Vector3.Lerp(floatVelocity, Vector3.up * 0.8f, dt * 4f);
+            floatVelocity = Vector3.Lerp(floatVelocity, Vector3.up * 0.5f, dt * 5f);
 
             if (cachedCam == null) cachedCam = Camera.main;
             if (cachedCam != null)
@@ -93,7 +93,7 @@ namespace IronKnuckle
             }
 
             float t = Mathf.Clamp01(elapsed / lifetime);
-            float pop = t < 0.18f ? Mathf.Lerp(0.5f, 1.2f, t / 0.18f) : Mathf.Lerp(1.2f, 0.9f, (t - 0.18f) / 0.82f);
+            float pop = t < 0.16f ? Mathf.Lerp(0.6f, 1.05f, t / 0.16f) : Mathf.Lerp(1.05f, 0.82f, (t - 0.16f) / 0.84f);
             transform.localScale = Vector3.one * pop;
 
             if (tmpMesh != null)

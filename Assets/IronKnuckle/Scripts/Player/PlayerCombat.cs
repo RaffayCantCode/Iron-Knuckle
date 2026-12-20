@@ -39,6 +39,8 @@ namespace IronKnuckle
         public float AttackSpeedMultiplier { get; private set; } = 1f;
         public float VampireHealPerKill { get; private set; }
         public float CritChance { get; private set; }
+        public float ArmorBonus { get; private set; }
+        public bool HasShockwaveStep { get; private set; }
         public int ThunderLevel { get; private set; }
         public bool IsRageActive => rageTimer > 0f;
         public float RageRemaining => rageTimer;
@@ -47,6 +49,12 @@ namespace IronKnuckle
         private bool nextLeftHand;
         private Vector3 leftGloveHome;
         private Vector3 rightGloveHome;
+        private Vector3 leftGloveBaseScale = Vector3.one;
+        private Vector3 rightGloveBaseScale = Vector3.one;
+        private bool baseGloveScalesCaptured;
+        private static MaterialPropertyBlock stancePropBlock;
+        private static readonly int BaseColorPropId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorPropId = Shader.PropertyToID("_Color");
         private Coroutine punchAnimRoutine;
         private float rageTimer;
         private float rageSparkTimer;
@@ -54,8 +62,17 @@ namespace IronKnuckle
 
         private void Awake()
         {
-            if (leftGlove != null) leftGloveHome = leftGlove.localPosition;
-            if (rightGlove != null) rightGloveHome = rightGlove.localPosition;
+            if (leftGlove != null)
+            {
+                leftGloveHome = leftGlove.localPosition;
+                if (!baseGloveScalesCaptured) leftGloveBaseScale = leftGlove.localScale;
+            }
+            if (rightGlove != null)
+            {
+                rightGloveHome = rightGlove.localPosition;
+                if (!baseGloveScalesCaptured) rightGloveBaseScale = rightGlove.localScale;
+            }
+            if (leftGlove != null || rightGlove != null) baseGloveScalesCaptured = true;
 
             // Apply permanent Shop upgrades (Punch Power, Crit Mastery, Vampire Life-Steal) & Boxer Evolution tier!
             int powerLv = SaveManager.GetUpgradeLevel(MetaUpgradeType.PunchPower);
@@ -71,9 +88,9 @@ namespace IronKnuckle
         public void ApplyEvolutionVisuals()
         {
             int tier = SaveManager.GetBoxerEvolutionTier();
-            float gloveScale = tier == 2 ? 1.38f : (tier == 1 ? 1.18f : 1.0f);
-            if (leftGlove != null) leftGlove.localScale = new Vector3(0.38f, 0.38f, 0.45f) * gloveScale;
-            if (rightGlove != null) rightGlove.localScale = new Vector3(0.38f, 0.38f, 0.45f) * gloveScale;
+            float gloveScale = tier == 2 ? 1.32f : (tier == 1 ? 1.16f : 1.0f);
+            if (leftGlove != null) leftGlove.localScale = leftGloveBaseScale * gloveScale;
+            if (rightGlove != null) rightGlove.localScale = rightGloveBaseScale * gloveScale;
             if (evolutionTier2Visual != null) evolutionTier2Visual.SetActive(tier >= 1);
             if (evolutionTier3Aura != null) evolutionTier3Aura.SetActive(tier >= 2);
         }
@@ -85,6 +102,8 @@ namespace IronKnuckle
                 CurrentTarget = null;
                 return;
             }
+
+            if (animatorRig != null) animatorRig.SetEngagedGuard(true, true);
 
             if (CooldownRemaining > 0f)
             {
@@ -132,6 +151,8 @@ namespace IronKnuckle
             if (!GameManager.IsPlaying) return false;
             if (newStance == CurrentStance) return false;
 
+            if (animatorRig != null) animatorRig.SetEngagedGuard(true, true);
+
             if (CooldownRemaining > 0f)
             {
                 FloatingText.Spawn(transform.position + Vector3.up * 2.2f, $"LOCKED ({CooldownRemaining:0.0}s)", new Color(1f, 0.5f, 0.5f), 0.9f);
@@ -146,8 +167,12 @@ namespace IronKnuckle
             StanceSettings s = stats.GetStance(CurrentStance);
             ApplyStanceColors();
             FloatingText.Spawn(transform.position + Vector3.up * 2.3f, s.displayName + " LOCK!", s.color, 1.25f);
-            FxSpawner.Burst(transform.position + Vector3.up * 1.1f, s.color, 18);
-            FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.14f, 2.5f, s.color);
+            FxSpawner.Burst(transform.position + Vector3.up * 1.1f, s.color, 12);
+            FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.14f, HasShockwaveStep ? 3.2f : 2.0f, s.color);
+            if (HasShockwaveStep)
+            {
+                TriggerShockwaveNova(3.2f, 18f * DamageMultiplier);
+            }
             SfxPlayer.Play(SfxType.StanceSwitch);
             return true;
         }
@@ -156,9 +181,12 @@ namespace IronKnuckle
         {
             if (stats == null) return;
             Color c = IsRageActive ? new Color(1f, 0.22f, 0.14f) : stats.GetStance(CurrentStance).color;
-            if (headbandRenderer != null) headbandRenderer.material.color = c;
-            if (leftGloveRenderer != null) leftGloveRenderer.material.color = c;
-            if (rightGloveRenderer != null) rightGloveRenderer.material.color = c;
+            if (stancePropBlock == null) stancePropBlock = new MaterialPropertyBlock();
+            stancePropBlock.SetColor(BaseColorPropId, c);
+            stancePropBlock.SetColor(ColorPropId, c);
+            if (headbandRenderer != null) headbandRenderer.SetPropertyBlock(stancePropBlock);
+            if (leftGloveRenderer != null) leftGloveRenderer.SetPropertyBlock(stancePropBlock);
+            if (rightGloveRenderer != null) rightGloveRenderer.SetPropertyBlock(stancePropBlock);
             if (punchTrail != null)
             {
                 punchTrail.startColor = c;
@@ -208,7 +236,7 @@ namespace IronKnuckle
                 Vector3 ePos = e.transform.position;
                 ePos.y = 0f;
                 float surfaceDist = Vector3.Distance(myPos, ePos) - e.BodyRadius;
-                if (surfaceDist <= maxReach && surfaceDist < bestDist)
+                if (surfaceDist <= maxReach && surfaceDist < bestDist && EnemyController.HasMeleeLineOfSight(transform.position, e.transform.position))
                 {
                     bestDist = surfaceDist;
                     best = e;
@@ -233,7 +261,10 @@ namespace IronKnuckle
             List<EnemyController> targets = new List<EnemyController>();
             if (stance.hitAngle <= 0f || stance.maxTargets <= 1)
             {
-                if (CurrentTarget != null) targets.Add(CurrentTarget);
+                if (CurrentTarget != null && EnemyController.HasMeleeLineOfSight(transform.position, CurrentTarget.transform.position))
+                {
+                    targets.Add(CurrentTarget);
+                }
             }
             else
             {
@@ -249,13 +280,16 @@ namespace IronKnuckle
                     if (surfaceDist > reach) continue;
 
                     float angle = Vector3.Angle(forward, toEnemy.normalized);
-                    if (angle <= stance.hitAngle * 0.5f)
+                    if (angle <= stance.hitAngle * 0.5f && EnemyController.HasMeleeLineOfSight(transform.position, e.transform.position))
                     {
                         targets.Add(e);
                         if (targets.Count >= stance.maxTargets) break;
                     }
                 }
-                if (targets.Count == 0 && CurrentTarget != null) targets.Add(CurrentTarget);
+                if (targets.Count == 0 && CurrentTarget != null && EnemyController.HasMeleeLineOfSight(transform.position, CurrentTarget.transform.position))
+                {
+                    targets.Add(CurrentTarget);
+                }
             }
 
             if (punchAnimRoutine != null) StopCoroutine(punchAnimRoutine);
@@ -278,9 +312,10 @@ namespace IronKnuckle
                 if (dir.sqrMagnitude < 0.001f) dir = forward;
                 dir.Normalize();
 
+                float armorMult = (enemy != null && (enemy.IsArmored || enemy.IsBoss)) ? (1f + ArmorBonus) : 1f;
                 HitInfo hit = new HitInfo
                 {
-                    damage = stance.damage * DamageMultiplier * rageDmg * critMult,
+                    damage = stance.damage * DamageMultiplier * rageDmg * critMult * armorMult,
                     direction = dir,
                     knockbackSpeed = stance.knockbackSpeed * (isCrit ? 1.25f : 1f),
                     knockbackDuration = stance.knockbackDuration,
@@ -320,8 +355,13 @@ namespace IronKnuckle
         private IEnumerator AnimatePunchRoutine(BoxingStance stance, Color color)
         {
             nextLeftHand = !nextLeftHand;
-            if (animatorRig != null) animatorRig.TriggerPunch(stance, nextLeftHand);
-            Transform glove = (stance == BoxingStance.Uppercut) ? rightGlove : (nextLeftHand ? leftGlove : rightGlove);
+            bool useLeft = (stance == BoxingStance.Uppercut) ? false : nextLeftHand;
+            if (animatorRig != null)
+            {
+                animatorRig.SetEngagedGuard(true, true);
+                animatorRig.TriggerPunch(stance, useLeft);
+            }
+            Transform glove = (stance == BoxingStance.Uppercut) ? rightGlove : (useLeft ? leftGlove : rightGlove);
             Vector3 home = (glove == leftGlove) ? leftGloveHome : rightGloveHome;
 
             if (punchTrail != null && glove != null)
@@ -399,6 +439,9 @@ namespace IronKnuckle
             ThunderLevel++;
         }
 
+        public void AddArmorBonus(float add) => ArmorBonus = Mathf.Clamp(ArmorBonus + add, 0f, 1.5f);
+        public void EnableShockwaveStep() => HasShockwaveStep = true;
+
         public void AddCritChance(float delta)
         {
             CritChance = Mathf.Clamp(CritChance + delta, 0f, 0.75f);
@@ -414,9 +457,8 @@ namespace IronKnuckle
         public void TriggerShockwaveNova(float radius, float dmg)
         {
             Vector3 center = transform.position;
-            FxSpawner.ShockwaveRing(center + Vector3.up * 0.18f, radius, new Color(1f, 0.86f, 0.18f));
-            FxSpawner.ShockwaveRing(center + Vector3.up * 0.25f, radius * 0.72f, new Color(0.24f, 0.92f, 1f));
-            FxSpawner.Burst(center + Vector3.up * 1.1f, new Color(1f, 0.86f, 0.18f), 36);
+            FxSpawner.ShockwaveRing(center + Vector3.up * 0.14f, radius * 0.65f, new Color(1f, 0.86f, 0.18f));
+            FxSpawner.Burst(center + Vector3.up * 1.1f, new Color(1f, 0.86f, 0.18f), 12);
             CameraFollow.Shake(0.38f, 0.30f);
 
             List<EnemyController> snapshot = new List<EnemyController>(EnemyController.ActiveEnemies);

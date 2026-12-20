@@ -57,7 +57,14 @@ ExportedObj/
 # Unity3D generated file on crash reports
 sysinfo.txt
 
-# Builds
+# Builds & local archives
+/[Bb]uild/
+/[Bb]uilds/
+/[Dd]ocuments/
+*.apk
+*.aab
+*.unitypackage
+.ai-game-dev/
 *.apk
 *.aab
 *.unitypackage

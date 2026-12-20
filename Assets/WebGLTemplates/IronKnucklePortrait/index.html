@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <link rel="icon" type="image/png" href="TemplateData/favicon.png">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #11265c 0%, #081338 62%, #04091c 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+
+    #game-frame {
+      position: relative;
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
+      aspect-ratio: 9 / 16;
+      max-width: 100vw;
+      background: #081338;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.72), 0 0 0 2px rgba(72, 168, 255, 0.22);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @media (max-aspect-ratio: 9/16) {
+      #game-frame {
+        width: 100vw;
+        height: auto;
+        max-height: 100dvh;
+        box-shadow: none;
+      }
+    }
+
+    #unity-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #081338;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      outline: none;
+    }
+
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 40%, #142f78 0%, #081338 72%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      z-index: 10;
+      transition: opacity 0.35s ease;
+    }
+
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #loading-logo {
+      width: 136px;
+      height: 136px;
+      border-radius: 26px;
+      border: 3px solid #ffd23f;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 24px rgba(255, 210, 63, 0.35);
+      object-fit: cover;
+      margin-bottom: 20px;
+      animation: logoPulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes logoPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    #loading-title {
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      text-shadow: 0 3px 0 #07102a, 0 0 16px rgba(255, 200, 36, 0.45);
+      margin-bottom: 6px;
+      text-align: center;
+    }
+
+    #loading-sub {
+      color: #ffd23f;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 26px;
+      text-align: center;
+    }
+
+    #progress-track {
+      width: 82%;
+      max-width: 340px;
+      height: 18px;
+      background: rgba(5, 11, 30, 0.88);
+      border: 2px solid rgba(110, 188, 255, 0.55);
+      border-radius: 999px;
+      padding: 2px;
+      overflow: hidden;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6);
+    }
+
+    #progress-fill {
+      width: 4%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ff3d3d 0%, #ff9d1c 50%, #ffe047 100%);
+      box-shadow: 0 0 12px rgba(255, 196, 48, 0.7);
+      transition: width 0.12s ease-out;
+    }
+
+    #loading-pct {
+      color: #c8e0ff;
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 10px;
+      letter-spacing: 0.8px;
+    }
+
+    #error-banner {
+      display: none;
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      background: rgba(180, 24, 38, 0.94);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      z-index: 20;
+      text-align: center;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-frame">
+    <canvas id="unity-canvas" width="540" height="960" tabindex="-1"></canvas>
+    <div id="loading-overlay">
+      <img id="loading-logo" src="TemplateData/favicon.png" alt="Iron Knuckle">
+      <div id="loading-title">{{{ PRODUCT_NAME }}}</div>
+      <div id="loading-sub">Street Boxing Brawler</div>
+      <div id="progress-track">
+        <div id="progress-fill"></div>
+      </div>
+      <div id="loading-pct">LOADING 0%</div>
+    </div>
+    <div id="error-banner"></div>
+  </div>
+
+  <script>
+    (function () {
+      var canvas = document.getElementById("unity-canvas");
+      var loadingOverlay = document.getElementById("loading-overlay");
+      var progressFill = document.getElementById("progress-fill");
+      var loadingPct = document.getElementById("loading-pct");
+      var errorBanner = document.getElementById("error-banner");
+
+      function showError(msg) {
+        errorBanner.textContent = msg;
+        errorBanner.style.display = "block";
+      }
+
+      if (window.location.protocol === "file:") {
+        showError("Browsers block WebGL when opened directly via file://. Upload to a web server or run a local HTTP server (e.g. 'python -m http.server 8000') and open http://localhost:8000.");
+        loadingPct.textContent = "HTTP SERVER REQUIRED";
+        return;
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        showBanner: function (msg, type) {
+          if (type === "error") showError(msg);
+          else console.warn("[Unity]", msg);
+        }
+      };
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        if (typeof createUnityInstance !== "function") {
+          showError("Unity WebGL loader did not initialize createUnityInstance.");
+          return;
+        }
+        createUnityInstance(canvas, config, function (progress) {
+          var pct = Math.max(4, Math.min(100, Math.round(progress * 100)));
+          progressFill.style.width = pct + "%";
+          loadingPct.textContent = "LOADING " + pct + "%";
+        }).then(function () {
+          progressFill.style.width = "100%";
+          loadingPct.textContent = "READY!";
+          loadingOverlay.classList.add("hidden");
+          setTimeout(function () {
+            loadingOverlay.style.display = "none";
+          }, 380);
+        }).catch(function (err) {
+          var detail = (err && err.message) ? err.message : String(err);
+          showError("Failed to launch: " + detail);
+          console.error("[Unity WebGL Launch Error]", err);
+        });
+      };
+      script.onerror = function () {
+        showError("Could not load WebGL loader script: " + loaderUrl);
+      };
+      document.body.appendChild(script);
+    })();
+  </script>
+</body>
+</html>

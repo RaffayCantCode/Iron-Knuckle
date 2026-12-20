@@ -21,8 +21,7 @@ namespace IronKnuckle
                 {
                     zoneName = "Neon Club Foyer", centerX = 0f, width = 9.2f, length = 22f,
                     hasWaveBuilding = false, staticEnemyCount = 3,
-                    hasSideWing = true, sideWingOnRight = false, sideWingName = "BOUNCER DEN",
-                    sideWingEnemies = new int[] { 1, 2, 1 }
+                    hasSideWing = false
                 },
                 new ZoneSpec
                 {
@@ -48,16 +47,18 @@ namespace IronKnuckle
                 new ZoneSpec
                 {
                     zoneName = "VIP Champagne Hall", centerX = -3.4f, width = 12.6f, length = 22f,
-                    hasWaveBuilding = true, buildingOnRight = false, buildingSign = "BOUNCER HQ",
+                    hasWaveBuilding = true, buildingOnRight = true, buildingSign = "BOUNCER HQ",
                     staticEnemyCount = 2,
-                    doorWaves = new List<int[]> { new int[] { 2, 1, 2 }, new int[] { 1, 2, 2 } }
+                    hasSideWing = true, sideWingOnRight = false, sideWingName = "BOUNCER DEN",
+                    sideWingEnemies = new int[] { 1, 2, 1 },
+                    doorWaves = new List<int[]> { new int[] { 2, 1, 2 }, new int[] { 1, 3, 2 } }
                 },
                 new ZoneSpec
                 {
                     zoneName = "Rooftop Lift Approach", centerX = 1.8f, width = 11.8f, length = 22f,
                     hasWaveBuilding = true, buildingOnRight = true, buildingSign = "VIP LIFT",
                     staticEnemyCount = 2,
-                    doorWaves = new List<int[]> { new int[] { 1, 2, 1 }, new int[] { 2, 2, 1 } }
+                    doorWaves = new List<int[]> { new int[] { 1, 3, 1 }, new int[] { 2, 3, 1 } }
                 }
             };
         }
@@ -68,15 +69,17 @@ namespace IronKnuckle
             {
                 return new RoomPalette
                 {
-                    tileA = new Color(0.72f, 0.84f, 0.96f), tileB = new Color(0.62f, 0.76f, 0.90f),
-                    wallCol = new Color(0.58f, 0.72f, 0.88f), runnerCol = new Color(0.24f, 0.44f, 0.72f)
+                    tileA = new Color(0.46f, 0.42f, 0.66f), tileB = new Color(0.38f, 0.34f, 0.58f),
+                    wallCol = new Color(0.50f, 0.32f, 0.64f), runnerCol = new Color(0.76f, 0.22f, 0.56f),
+                    floorTex = "Ch4_Nightclub_Tiles", wallTex = "Ch2_Gym_Wall"
                 };
             }
             return new RoomPalette
             {
-                tileA = new Color(0.68f, 0.62f, 0.82f), tileB = new Color(0.58f, 0.52f, 0.74f),
-                wallCol = roomIndex % 2 == 0 ? new Color(0.74f, 0.42f, 0.78f) : new Color(0.48f, 0.58f, 0.88f),
-                runnerCol = new Color(0.82f, 0.22f, 0.52f)
+                tileA = new Color(0.46f, 0.42f, 0.64f), tileB = new Color(0.38f, 0.34f, 0.56f),
+                wallCol = roomIndex % 2 == 0 ? new Color(0.58f, 0.30f, 0.64f) : new Color(0.38f, 0.46f, 0.74f),
+                runnerCol = new Color(0.76f, 0.20f, 0.48f),
+                floorTex = "Ch4_Nightclub_Tiles", wallTex = "Ch2_Gym_Wall"
             };
         }
 
@@ -86,8 +89,8 @@ namespace IronKnuckle
             bool placeOnRight, bool leftOpen, bool leftDoor)
         {
             float zMid = (zStart + zEnd) * 0.5f;
-            StylizedProps.BuildVipLoungeBooth(staticEnv, new Vector3(coverSideX + 0.2f, 0f, zMid - 2.6f), coverRot, def.accentNeonColor);
-            StylizedProps.BuildVipLoungeBooth(staticEnv, new Vector3(coverSideX + 0.2f, 0f, zMid + 3.2f), coverRot, new Color(0.22f, 0.90f, 1f));
+            StylizedProps.BuildVipLoungeBooth(staticEnv, new Vector3(coverSideX + 0.2f, 0f, zMid - 2.8f), coverRot, def.accentNeonColor);
+            StylizedProps.BuildBarCounterWithStools(staticEnv, new Vector3(coverSideX + 0.1f, 0f, zMid + 3.2f), coverRot);
         }
 
         protected override void DecorateBossArena(Transform staticEnv, LevelDefinitionSO def, float bossZStart, float bossZMid, float bossZEnd)

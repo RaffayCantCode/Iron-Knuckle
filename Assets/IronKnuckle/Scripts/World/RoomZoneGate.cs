@@ -28,6 +28,8 @@ namespace IronKnuckle
         private int totalInRoom;
         private bool requiresKeycard;
         private bool hasKeycard;
+        private bool requireAllPriorEnemiesCleared;
+        private string keycardSideHint = "SIDE";
         private Renderer statusLedRenderer;
         private float lastPromptTime = -10f;
 
@@ -68,10 +70,16 @@ namespace IronKnuckle
             linkedCheckpoint = cp;
         }
 
-        public void ConfigureKeycardRequirement(Renderer ledRenderer = null)
+        public void RequireAllPriorEnemiesCleared()
+        {
+            requireAllPriorEnemiesCleared = true;
+        }
+
+        public void ConfigureKeycardRequirement(Renderer ledRenderer = null, string sideHint = "SIDE")
         {
             requiresKeycard = true;
             hasKeycard = false;
+            keycardSideHint = string.IsNullOrEmpty(sideHint) ? "SIDE" : sideHint;
             statusLedRenderer = ledRenderer;
             if (statusLedRenderer != null)
             {
@@ -116,12 +124,23 @@ namespace IronKnuckle
                         lastPromptTime = Time.time;
                         if (GameManager.Instance.Hud != null)
                         {
-                            GameManager.Instance.Hud.ShowBanner("LOCKED — KEYCARD NEEDED", new Color(1f, 0.68f, 0.22f), 1.9f);
+                            GameManager.Instance.Hud.ShowBanner($"LOCKED — KEYCARD IN {keycardSideHint} WING!", new Color(1f, 0.68f, 0.22f), 2.1f);
                         }
                         SfxPlayer.Play(SfxType.Blocked);
                     }
                     else if (hasKeycard && distSq < 4.5f * 4.5f)
                     {
+                        if (requireAllPriorEnemiesCleared && !AreAllNonBossEnemiesCleared())
+                        {
+                            if (Time.time - lastPromptTime > 2.5f)
+                            {
+                                lastPromptTime = Time.time;
+                                if (GameManager.Instance.Hud != null)
+                                    GameManager.Instance.Hud.ShowBanner("CLEAR REMAINING ENEMIES FIRST!", new Color(1f, 0.55f, 0.20f), 1.8f);
+                                SfxPlayer.Play(SfxType.Blocked);
+                            }
+                            return;
+                        }
                         UnlockRoom();
                         return;
                     }
@@ -138,8 +157,19 @@ namespace IronKnuckle
 
             if (RemainingCount == 0)
             {
+                if (requireAllPriorEnemiesCleared && !AreAllNonBossEnemiesCleared()) return;
                 UnlockRoom();
             }
+        }
+
+        private static bool AreAllNonBossEnemiesCleared()
+        {
+            var all = EnemyController.ActiveEnemies;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i] != null && !all[i].IsDead && !all[i].IsBoss) return false;
+            }
+            return true;
         }
 
         private void UnlockRoom()

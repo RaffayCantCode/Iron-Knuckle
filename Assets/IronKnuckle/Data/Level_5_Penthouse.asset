@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Level_5_Penthouse
   m_EditorClassIdentifier: Assembly-CSharp::IronKnuckle.LevelDefinitionSO
   levelNumber: 5
-  chapterName: Loan Shark Penthouse
+  chapterName: Penthouse
   bossName: Chairman Kang
   subtitle: '7-ZONE FINALE: Kang''s Elite Guard & 4 Barracks Doors! Evolve to Champion
     Gold (Lv 4+)!'

@@ -19,7 +19,9 @@ namespace IronKnuckle
         private static TMP_FontAsset cachedDisplayTmpFont;
         private static TMP_FontAsset cachedBodyTmpFont;
         private static Material cachedDisplayOutlineMat;
+        private static Material cachedDisplayCleanMat;
         private static Material cachedBodyOutlineMat;
+        private static Material cachedBodyCleanMat;
         private static Font cachedGameFont;
         private static Font cachedBodyFont;
 
@@ -112,8 +114,66 @@ namespace IronKnuckle
             get
             {
                 if (cachedDisplayOutlineMat == null)
-                    cachedDisplayOutlineMat = Resources.Load<Material>("Fonts/LilitaOne-Regular SDF - Outlined");
+                {
+                    Material src = Resources.Load<Material>("Fonts/LilitaOne-Regular SDF - Outlined");
+                    if (src != null)
+                    {
+                        try
+                        {
+                            cachedDisplayOutlineMat = new Material(src);
+                            cachedDisplayOutlineMat.name = "LilitaOne-Regular SDF - SoftOutlined";
+                            if (cachedDisplayOutlineMat.HasProperty("_OutlineWidth")) cachedDisplayOutlineMat.SetFloat("_OutlineWidth", 0.13f);
+                            if (cachedDisplayOutlineMat.HasProperty("_OutlineSoftness")) cachedDisplayOutlineMat.SetFloat("_OutlineSoftness", 0.07f);
+                            if (cachedDisplayOutlineMat.HasProperty("_FaceDilate")) cachedDisplayOutlineMat.SetFloat("_FaceDilate", 0.02f);
+                            if (cachedDisplayOutlineMat.HasProperty("_OutlineColor")) cachedDisplayOutlineMat.SetColor("_OutlineColor", new Color(0.05f, 0.08f, 0.15f, 0.86f));
+                        }
+                        catch
+                        {
+                            cachedDisplayOutlineMat = src;
+                        }
+                    }
+                }
                 return cachedDisplayOutlineMat;
+            }
+        }
+
+        public static Material DisplayCleanMaterial
+        {
+            get
+            {
+                if (cachedDisplayCleanMat == null && DisplayTmpFont != null)
+                {
+                    Material src = DisplayOutlineMaterial;
+                    try
+                    {
+                        Shader fullSdf = Shader.Find("TextMeshPro/Distance Field");
+                        Shader fallback = src != null ? src.shader : (DisplayTmpFont.material != null ? DisplayTmpFont.material.shader : null);
+                        Shader targetShader = fullSdf != null ? fullSdf : fallback;
+                        if (targetShader != null)
+                        {
+                            cachedDisplayCleanMat = new Material(targetShader);
+                            cachedDisplayCleanMat.name = "LilitaOne-Regular SDF - Clean";
+                            cachedDisplayCleanMat.SetTexture("_MainTex", DisplayTmpFont.atlasTexture);
+                            if (cachedDisplayCleanMat.HasProperty("_TextureWidth")) cachedDisplayCleanMat.SetFloat("_TextureWidth", DisplayTmpFont.atlasWidth);
+                            if (cachedDisplayCleanMat.HasProperty("_TextureHeight")) cachedDisplayCleanMat.SetFloat("_TextureHeight", DisplayTmpFont.atlasHeight);
+                            if (cachedDisplayCleanMat.HasProperty("_GradientScale")) cachedDisplayCleanMat.SetFloat("_GradientScale", 9f);
+                            if (cachedDisplayCleanMat.HasProperty("_ScaleX")) cachedDisplayCleanMat.SetFloat("_ScaleX", 1f);
+                            if (cachedDisplayCleanMat.HasProperty("_ScaleY")) cachedDisplayCleanMat.SetFloat("_ScaleY", 1f);
+                            if (cachedDisplayCleanMat.HasProperty("_PerspectiveFilter")) cachedDisplayCleanMat.SetFloat("_PerspectiveFilter", 0.875f);
+                            if (cachedDisplayCleanMat.HasProperty("_FaceDilate")) cachedDisplayCleanMat.SetFloat("_FaceDilate", 0.05f);
+                            if (cachedDisplayCleanMat.HasProperty("_FaceColor")) cachedDisplayCleanMat.SetColor("_FaceColor", Color.white);
+                        }
+                        else
+                        {
+                            cachedDisplayCleanMat = src != null ? src : DisplayTmpFont.material;
+                        }
+                    }
+                    catch
+                    {
+                        cachedDisplayCleanMat = src != null ? src : DisplayTmpFont.material;
+                    }
+                }
+                return cachedDisplayCleanMat;
             }
         }
 
@@ -124,6 +184,52 @@ namespace IronKnuckle
                 if (cachedBodyOutlineMat == null)
                     cachedBodyOutlineMat = Resources.Load<Material>("Fonts/Fredoka-Variable SDF - Outlined");
                 return cachedBodyOutlineMat;
+            }
+        }
+
+        public static Material BodyCleanMaterial
+        {
+            get
+            {
+                if (cachedBodyCleanMat == null)
+                {
+                    Material src = BodyOutlineMaterial;
+                    if (src != null)
+                    {
+                        try
+                        {
+                            Shader fullSdf = Shader.Find("TextMeshPro/Distance Field");
+                            Shader targetShader = fullSdf != null ? fullSdf : src.shader;
+                            if (targetShader != null && BodyTmpFont != null)
+                            {
+                                cachedBodyCleanMat = new Material(targetShader);
+                                cachedBodyCleanMat.name = "Fredoka-Variable SDF - Clean";
+                                cachedBodyCleanMat.SetTexture("_MainTex", BodyTmpFont.atlasTexture);
+                                if (cachedBodyCleanMat.HasProperty("_TextureWidth")) cachedBodyCleanMat.SetFloat("_TextureWidth", BodyTmpFont.atlasWidth);
+                                if (cachedBodyCleanMat.HasProperty("_TextureHeight")) cachedBodyCleanMat.SetFloat("_TextureHeight", BodyTmpFont.atlasHeight);
+                                if (cachedBodyCleanMat.HasProperty("_GradientScale")) cachedBodyCleanMat.SetFloat("_GradientScale", 9f);
+                                if (cachedBodyCleanMat.HasProperty("_ScaleX")) cachedBodyCleanMat.SetFloat("_ScaleX", 1f);
+                                if (cachedBodyCleanMat.HasProperty("_ScaleY")) cachedBodyCleanMat.SetFloat("_ScaleY", 1f);
+                                if (cachedBodyCleanMat.HasProperty("_PerspectiveFilter")) cachedBodyCleanMat.SetFloat("_PerspectiveFilter", 0.875f);
+                                // Chunky mobile-readable weight for Fredoka-Variable SDF on small phone screens
+                                if (cachedBodyCleanMat.HasProperty("_FaceDilate")) cachedBodyCleanMat.SetFloat("_FaceDilate", 0.14f);
+                                if (cachedBodyCleanMat.HasProperty("_WeightNormal")) cachedBodyCleanMat.SetFloat("_WeightNormal", 0.35f);
+                                if (cachedBodyCleanMat.HasProperty("_WeightBold")) cachedBodyCleanMat.SetFloat("_WeightBold", 0.65f);
+                                if (cachedBodyCleanMat.HasProperty("_OutlineSoftness")) cachedBodyCleanMat.SetFloat("_OutlineSoftness", 0.04f);
+                                if (cachedBodyCleanMat.HasProperty("_FaceColor")) cachedBodyCleanMat.SetColor("_FaceColor", Color.white);
+                            }
+                            else
+                            {
+                                cachedBodyCleanMat = src;
+                            }
+                        }
+                        catch
+                        {
+                            cachedBodyCleanMat = src;
+                        }
+                    }
+                }
+                return cachedBodyCleanMat;
             }
         }
 
@@ -169,22 +275,31 @@ namespace IronKnuckle
             {
                 bool isDisplay = fontSize >= 26f;
                 TMP_FontAsset fontAsset = isDisplay ? DisplayTmpFont : BodyTmpFont;
-                Material outlineMat = isDisplay ? DisplayOutlineMaterial : BodyOutlineMaterial;
+                // Fix #9 readability bug: only Display text (>=26pt) gets heavy GPU dark outline;
+                // small body/sub-label copy (<26pt) uses clean Fredoka material (OUTLINE_ON with 0 width)
+                // because the un-keyworded Fredoka default material variant renders magenta in Editor/URP.
+                Material targetMat = isDisplay
+                    ? (addOutline ? DisplayOutlineMaterial : DisplayCleanMaterial)
+                    : BodyCleanMaterial;
 
                 TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
                 tmp.font = fontAsset;
-                if (addOutline && outlineMat != null)
+                if (targetMat != null)
                 {
-                    tmp.fontSharedMaterial = outlineMat;
+                    tmp.fontSharedMaterial = targetMat;
                 }
                 tmp.text = content;
                 tmp.fontSize = fontSize;
                 tmp.enableAutoSizing = true;
-                tmp.fontSizeMin = Mathf.Max(14f, fontSize * 0.62f);
+                tmp.fontSizeMin = Mathf.Max(16f, fontSize * 0.72f);
                 tmp.fontSizeMax = fontSize;
-                // LilitaOne is already Extra-Black; Fredoka uses Bold cleanly for crisp mobile strokes
                 tmp.fontStyle = isDisplay ? FontStyles.Normal : FontStyles.Bold;
-                tmp.color = color;
+                tmp.fontWeight = isDisplay ? FontWeight.Regular : FontWeight.Bold;
+                // Soften pure stark white to comfortable OLED off-white (#F8FAFC)
+                Color softColor = (color.r > 0.985f && color.g > 0.985f && color.b > 0.985f)
+                    ? new Color(0.973f, 0.980f, 0.988f, color.a)
+                    : color;
+                tmp.color = softColor;
                 tmp.alignment = ToTmpAlign(anchor);
                 tmp.textWrappingMode = TextWrappingModes.Normal;
                 tmp.overflowMode = TextOverflowModes.Overflow;
@@ -272,7 +387,12 @@ namespace IronKnuckle
             lastW = Screen.width;
             lastH = Screen.height;
             if (scaler == null) return;
-            scaler.matchWidthOrHeight = (lastW > lastH) ? 1.0f : 0.5f;
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1080f, 1920f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            // Match Width (0f) in ALL portrait aspect ratios (16:9, 19.5:9, 20:9, 21:9) so horizontal
+            // width is ALWAYS 1080px and top-left/top-right controls never clip on tall phones!
+            scaler.matchWidthOrHeight = (lastW > lastH) ? 1.0f : 0f;
         }
     }
 }

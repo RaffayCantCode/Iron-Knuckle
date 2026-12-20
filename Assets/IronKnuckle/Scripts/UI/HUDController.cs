@@ -159,9 +159,9 @@ namespace IronKnuckle
             EnsureFilledSprite(bossFillImage);
             EnsureFilledSprite(comboTimerBar);
 
-            EnsureRoundedButtonSprite(jabBackground);
-            EnsureRoundedButtonSprite(hookBackground);
-            EnsureRoundedButtonSprite(uppercutBackground);
+            EnsureRoundStanceSprite(jabBackground, UIButtonStyle.Blue);
+            EnsureRoundStanceSprite(hookBackground, UIButtonStyle.Red);
+            EnsureRoundStanceSprite(uppercutBackground, UIButtonStyle.Gold);
 
             if (cooldownOverlayImages != null)
             {
@@ -169,10 +169,11 @@ namespace IronKnuckle
                 {
                     if (cooldownOverlayImages[i] != null)
                     {
-                        cooldownOverlayImages[i].sprite = ProceduralUISprites.WhiteSprite;
+                        cooldownOverlayImages[i].sprite = ProceduralUISprites.CircleDisc;
                         cooldownOverlayImages[i].type = Image.Type.Filled;
-                        cooldownOverlayImages[i].fillMethod = Image.FillMethod.Vertical;
-                        cooldownOverlayImages[i].fillOrigin = (int)Image.OriginVertical.Bottom;
+                        cooldownOverlayImages[i].fillMethod = Image.FillMethod.Radial360;
+                        cooldownOverlayImages[i].fillOrigin = (int)Image.Origin360.Top;
+                        cooldownOverlayImages[i].fillClockwise = false;
                     }
                 }
             }
@@ -181,17 +182,18 @@ namespace IronKnuckle
         private static void EnsureFilledSprite(Image img)
         {
             if (img == null) return;
-            img.sprite = ProceduralUISprites.WhiteSprite;
+            img.sprite = ProceduralUISprites.ProgressFillBlue;
             img.type = Image.Type.Filled;
             img.fillMethod = Image.FillMethod.Horizontal;
             img.fillOrigin = (int)Image.OriginHorizontal.Left;
         }
 
-        private static void EnsureRoundedButtonSprite(Image img)
+        private static void EnsureRoundStanceSprite(Image img, UIButtonStyle style)
         {
             if (img == null) return;
-            img.sprite = ProceduralUISprites.RoundedButton;
-            img.type = Image.Type.Sliced;
+            img.sprite = ProceduralUISprites.GetRoundButton(style);
+            img.type = Image.Type.Simple;
+            img.preserveAspect = true;
         }
 
         private void OnStanceButtonClicked(BoxingStance stance)
@@ -358,9 +360,9 @@ namespace IronKnuckle
                 && active == BoxingStance.Uppercut && !playerCombat.HasArmoredThreatNearby && playerCombat.NearbyThreatCount >= 1;
             float pulse = 1.0f + Mathf.Abs(Mathf.Sin(Time.unscaledTime * 7f)) * 0.08f;
 
-            SetStanceButtonStyle(jabBackground, active == BoxingStance.Jab, new Color(0.12f, 0.78f, 0.96f), suggestJab || sluggishUppercut, pulse);
-            SetStanceButtonStyle(hookBackground, active == BoxingStance.Hook, new Color(0.96f, 0.52f, 0.14f), suggestHook || sluggishUppercut, pulse);
-            SetStanceButtonStyle(uppercutBackground, active == BoxingStance.Uppercut, new Color(0.96f, 0.78f, 0.14f), suggestUppercut, pulse);
+            SetStanceButtonStyle(jabBackground, active == BoxingStance.Jab, suggestJab || sluggishUppercut, pulse, Color.white);
+            SetStanceButtonStyle(hookBackground, active == BoxingStance.Hook, suggestHook || sluggishUppercut, pulse, new Color(1f, 0.54f, 0.17f, 1f));
+            SetStanceButtonStyle(uppercutBackground, active == BoxingStance.Uppercut, suggestUppercut, pulse, new Color(1f, 0.80f, 0.16f, 1f));
 
             float cdNorm = playerCombat.CooldownNormalized;
             if (cooldownOverlayImages != null)
@@ -379,75 +381,75 @@ namespace IronKnuckle
                     lastCooldownTenths = cdTenths;
                     if (cdTenths > 0)
                     {
-                        cooldownTimerText.text = $"LOCK COOLDOWN: {cdTenths * 0.1f:0.0}s";
-                        cooldownTimerText.color = new Color(1f, 0.55f, 0.55f);
+                        cooldownTimerText.text = $"SWITCH READY IN {cdTenths * 0.1f:0.0}s";
+                        cooldownTimerText.color = new Color(1f, 0.58f, 0.58f);
                     }
                     else
                     {
-                        cooldownTimerText.text = "STANCE READY  (TAP OR 1/2/3)";
-                        cooldownTimerText.color = new Color(0.65f, 0.96f, 0.75f);
+                        cooldownTimerText.text = "STANCES READY";
+                        cooldownTimerText.color = new Color(0.58f, 0.98f, 0.72f);
                     }
                 }
             }
 
             if (activeStanceLabel != null)
             {
+                bool showAlert = playerCombat.HasUnstoppableSlamNearby || suggestUppercut || suggestJab || suggestHook || sluggishUppercut;
+                if (activeStanceLabel.transform.parent != null)
+                {
+                    activeStanceLabel.transform.parent.gameObject.SetActive(showAlert);
+                }
                 if (playerCombat.HasUnstoppableSlamNearby)
                 {
-                    activeStanceLabel.text = "HEAVY SLAM! MOVE OUT OF RING!";
-                    activeStanceLabel.color = new Color(1f, 0.44f, 0.12f);
+                    activeStanceLabel.text = "HEAVY SLAM — DODGE!";
+                    activeStanceLabel.color = new Color(1f, 0.44f, 0.18f);
                 }
                 else if (suggestUppercut)
                 {
-                    activeStanceLabel.text = "SHIELDED FOE -> TAP [3] UPPERCUT!";
+                    activeStanceLabel.text = "SHIELDED — TAP UPPERCUT!";
                     activeStanceLabel.color = new Color(1f, 0.90f, 0.24f);
                 }
                 else if (suggestJab)
                 {
-                    activeStanceLabel.text = "KNIFE THUG EVADES -> TAP [1] JAB!";
+                    activeStanceLabel.text = "FAST THUG — TAP JAB!";
                     activeStanceLabel.color = new Color(0.32f, 0.96f, 1f);
                 }
                 else if (suggestHook)
                 {
-                    activeStanceLabel.text = "CROWD SWARM -> TAP [2] HOOK!";
+                    activeStanceLabel.text = "CROWD SWARM — TAP HOOK!";
                     activeStanceLabel.color = new Color(1f, 0.64f, 0.22f);
                 }
                 else if (sluggishUppercut)
                 {
-                    activeStanceLabel.text = "SLOW SWING -> SWITCH [1] JAB / [2] HOOK!";
+                    activeStanceLabel.text = "SWITCH TO JAB OR HOOK!";
                     activeStanceLabel.color = new Color(1f, 0.78f, 0.34f);
-                }
-                else
-                {
-                    string role = active == BoxingStance.Jab
-                        ? "JAB (FAST / ANTI-KNIFE)"
-                        : (active == BoxingStance.Hook ? "HOOK (CROWD SWEEP)" : "UPPERCUT (SHIELD BREAKER)");
-                    activeStanceLabel.text = role;
-                    activeStanceLabel.color = active == BoxingStance.Jab
-                        ? new Color(0.45f, 0.92f, 1f)
-                        : (active == BoxingStance.Hook ? new Color(1f, 0.72f, 0.35f) : new Color(1f, 0.9f, 0.38f));
                 }
             }
         }
 
-        private static void SetStanceButtonStyle(Image bg, bool isSelected, Color activeColor, bool highlightPulse, float pulseScale)
+        private static void SetStanceButtonStyle(Image bg, bool isSelected, bool highlightPulse, float pulseScale, Color baseTint)
         {
             if (bg == null) return;
+            UIButtonJuice juice = bg.GetComponent<UIButtonJuice>();
+            float targetScale;
             if (isSelected)
             {
-                bg.color = activeColor;
-                bg.transform.localScale = Vector3.one * 1.06f;
+                bg.color = baseTint;
+                targetScale = 1.08f;
             }
             else if (highlightPulse)
             {
-                bg.color = Color.Lerp(activeColor * 0.58f, activeColor, (pulseScale - 1f) / 0.08f);
-                bg.transform.localScale = Vector3.one * (0.98f * pulseScale);
+                bg.color = Color.Lerp(baseTint * 0.85f, baseTint, (pulseScale - 1f) / 0.08f);
+                targetScale = 1.0f * pulseScale;
             }
             else
             {
-                bg.color = new Color(activeColor.r * 0.32f, activeColor.g * 0.34f, activeColor.b * 0.38f, 0.92f);
-                bg.transform.localScale = Vector3.one * 0.95f;
+                bg.color = new Color(baseTint.r * 0.62f, baseTint.g * 0.62f, baseTint.b * 0.62f, 0.92f);
+                targetScale = 0.96f;
             }
+
+            if (juice != null) juice.scaleMultiplier = targetScale;
+            else bg.transform.localScale = Vector3.one * targetScale;
         }
 
         private void UpdateBannersAndFlash()
@@ -466,12 +468,12 @@ namespace IronKnuckle
 
             if (hurtAlpha > 0f && hurtFlashOverlay != null)
             {
-                hurtAlpha = Mathf.MoveTowards(hurtAlpha, 0f, Time.unscaledDeltaTime * 2.2f);
+                hurtAlpha = Mathf.MoveTowards(hurtAlpha, 0f, Time.unscaledDeltaTime * 1.25f);
                 hurtFlashOverlay.color = new Color(0.95f, 0.1f, 0.1f, hurtAlpha);
             }
         }
 
-        public void ShowBanner(string message, Color color, float duration = 2.2f)
+        public void ShowBanner(string message, Color color, float duration = 1.2f)
         {
             if (bannerText == null) return;
             bannerText.gameObject.SetActive(true);
@@ -514,7 +516,7 @@ namespace IronKnuckle
 
         public void FlashHurt()
         {
-            hurtAlpha = 0.38f;
+            hurtAlpha = 0.34f;
             if (hurtFlashOverlay != null) hurtFlashOverlay.color = new Color(0.95f, 0.1f, 0.1f, hurtAlpha);
         }
 

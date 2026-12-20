@@ -92,14 +92,19 @@ namespace IronKnuckle
             }
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
-            if (GameManager.Instance != null) GameManager.Instance.ResetCombo();
-            FloatingText.Spawn(transform.position + Vector3.up * 2.0f, "-" + Mathf.RoundToInt(amount), new Color(1f, 0.25f, 0.25f), 1.15f);
-            FxSpawner.Burst(transform.position + Vector3.up * 1.0f, hurtFlashColor, 14);
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.ResetCombo();
+                GameManager.Instance.HitStop(0.03f);
+            }
+            FloatingText.Spawn(transform.position + Vector3.up * 2.0f, "-" + Mathf.RoundToInt(amount), new Color(1f, 0.22f, 0.22f), 1.05f);
+            FxSpawner.Burst(transform.position + Vector3.up * 1.0f, hurtFlashColor, 8);
             SfxPlayer.Play(SfxType.PlayerHit);
-            CameraFollow.Shake(0.22f, 0.22f);
+            CameraFollow.Shake(0.24f, 0.14f);
 
             if (animatorRig != null)
             {
+                animatorRig.TriggerHurtRecoil();
                 animatorRig.FlashTint(hurtFlashColor);
                 flashTimer = hurtFlashDuration;
             }
@@ -157,6 +162,12 @@ namespace IronKnuckle
             HasShield = true;
             if (shieldVisual != null) shieldVisual.SetActive(true);
             FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.2f, 2.8f, new Color(0.25f, 0.94f, 1f));
+        }
+
+        public void MultiplyMaxHealth(float mult)
+        {
+            MaxHealth = Mathf.Max(50f, MaxHealth * mult);
+            CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth);
         }
 
         public void AddMaxHealth(float bonus)

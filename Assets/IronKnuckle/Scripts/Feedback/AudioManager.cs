@@ -1,28 +1,57 @@
-#pragma warning disable CS0649
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Audio;
 
 namespace IronKnuckle
 {
     /// <summary>
-    /// High-quality 44.1kHz procedural Music Synthesizer & AudioMixer controller
-    /// (Assignment 4 Requirement 5). Generates groovy underground street-brawler beats
-    /// (warm 808 kicks, crisp claps, octave synth bass, and minor-key chord stabs)
-    /// for both Main Menu and Combat, routed cleanly through Master/Music/SFX volume controls.
+    /// Real OST Music Director & Mix Controller for Iron Knuckle.
+    /// Loads chapter-specific Mafia/Noir/Boxing AudioClips from Resources/Audio/Music/
+    /// with dual-source smooth crossfading, mobile-balanced gain staging, and procedural
+    /// fallback only if a resource clip is missing.
     /// </summary>
     public class AudioManager : MonoBehaviour
     {
         public static AudioManager Instance { get; private set; }
 
+        public const string MusicResourcesFolder = "Audio/Music/";
+        public const string MenuTrackName = "MenuTheme";
+        public static readonly string[] ChapterTrackNames =
+        {
+            "Ch1_BackAlley",
+            "Ch2_UndergroundGym",
+            "Ch3_ParkingGarage",
+            "Ch4_NightclubVIP",
+            "Ch5_PenthouseBoss"
+        };
+
+        public const float DefaultMasterVolume = 1.00f;
+        public const float DefaultMusicVolume = 0.55f;
+        public const float DefaultSfxVolume = 0.92f;
+
+        private const float MusicGainCeiling = 0.80f;
+        private const float CrossfadeSeconds = 0.70f;
+
         [SerializeField] private AudioMixer audioMixer;
         [SerializeField] private AudioMixerGroup musicGroup;
         [SerializeField] private AudioMixerGroup sfxGroup;
 
-        private AudioSource musicSource;
+        private AudioSource musicSourceA;
+        private AudioSource musicSourceB;
+        private AudioSource activeMusicSource;
+        private Coroutine crossfadeRoutine;
+
         private AudioClip menuMusicClip;
-        private AudioClip combatMusicClip;
+        private readonly AudioClip[] chapterMusicClips = new AudioClip[5];
+        private float currentMusicTargetVolume = DefaultMusicVolume * MusicGainCeiling;
+        private float activeBlendWeight = 1f;
+        private float fadingBlendWeight = 0f;
 
         public AudioMixerGroup SfxGroup => sfxGroup;
+        public AudioClip CurrentTrack => activeMusicSource != null ? activeMusicSource.clip : null;
+        public string CurrentTrackName => CurrentTrack != null ? CurrentTrack.name : string.Empty;
+        public bool IsPlayingMusic => activeMusicSource != null && activeMusicSource.isPlaying;
+        public bool IsUsingRealMusic { get; private set; }
 
         private void Awake()
         {
@@ -34,6 +63,8 @@ namespace IronKnuckle
             Instance = this;
             DontDestroyOnLoad(gameObject);
 
+            AudioListener.pause = false;
+
             if (audioMixer == null) audioMixer = Resources.Load<AudioMixer>("IronKnuckleMixer");
             if (audioMixer != null)
             {
@@ -43,18 +74,41 @@ namespace IronKnuckle
                 if (sGroups != null && sGroups.Length > 0) sfxGroup = sGroups[0];
             }
 
-            musicSource = gameObject.AddComponent<AudioSource>();
-            musicSource.loop = true;
-            musicSource.playOnAwake = false;
-            musicSource.spatialBlend = 0f;
-            musicSource.volume = 0.42f;
-            if (musicGroup != null) musicSource.outputAudioMixerGroup = musicGroup;
+            musicSourceA = CreateMusicSource();
+            musicSourceB = CreateMusicSource();
+            activeMusicSource = musicSourceA;
 
-            // Only synthesize menu track at boot (22.05kHz = 2x faster boot & 50% less RAM); combat track synthesized lazily on first level!
-            menuMusicClip = SynthesizeGrooveTrack("MenuTheme", 98f, false);
+            menuMusicClip = LoadMusicTrack(MenuTrackName, 98f, 0, out bool loadedRealMenu);
+            IsUsingRealMusic = loadedRealMenu;
 
             ApplySavedVolumes();
             PlayMenuMusic();
+        }
+
+        private AudioSource CreateMusicSource()
+        {
+            AudioSource src = gameObject.AddComponent<AudioSource>();
+            src.loop = true;
+            src.playOnAwake = false;
+            src.spatialBlend = 0f;
+            src.volume = 0f;
+            src.priority = 128;
+            if (musicGroup != null) src.outputAudioMixerGroup = musicGroup;
+            return src;
+        }
+
+        private AudioClip LoadMusicTrack(string trackName, float fallbackBpm, int fallbackStyle, out bool isRealAsset)
+        {
+            AudioClip loaded = Resources.Load<AudioClip>(MusicResourcesFolder + trackName);
+            if (loaded != null)
+            {
+                isRealAsset = true;
+                return loaded;
+            }
+
+            isRealAsset = false;
+            Debug.LogWarning($"[AudioManager] Real OST clip not found at Resources/{MusicResourcesFolder}{trackName}; using procedural fallback.");
+            return SynthesizeFallbackTrack(trackName, fallbackBpm, fallbackStyle);
         }
 
         public void ApplySavedVolumes()
@@ -78,7 +132,8 @@ namespace IronKnuckle
             normalized = Mathf.Clamp01(normalized);
             SaveManager.Data.musicVolume = normalized;
             if (audioMixer != null) audioMixer.SetFloat("MusicVol", ToDecibels(normalized));
-            if (musicSource != null) musicSource.volume = audioMixer != null ? 0.50f : normalized * 0.48f;
+            currentMusicTargetVolume = audioMixer != null ? MusicGainCeiling : normalized * MusicGainCeiling;
+            ApplyMusicSourceVolumes();
             if (save) SaveManager.Save();
         }
 
@@ -87,25 +142,120 @@ namespace IronKnuckle
             normalized = Mathf.Clamp01(normalized);
             SaveManager.Data.sfxVolume = normalized;
             if (audioMixer != null) audioMixer.SetFloat("SFXVol", ToDecibels(normalized));
-            SfxPlayer.SetFallbackVolume(audioMixer != null ? 0.85f : normalized * 0.85f);
+            SfxPlayer.SetFallbackVolume(audioMixer != null ? 0.95f : normalized);
             if (save) SaveManager.Save();
+        }
+
+        private void ApplyMusicSourceVolumes()
+        {
+            if (activeMusicSource != null)
+            {
+                activeMusicSource.volume = currentMusicTargetVolume * activeBlendWeight;
+            }
+            AudioSource other = GetInactiveMusicSource();
+            if (other != null)
+            {
+                other.volume = currentMusicTargetVolume * fadingBlendWeight;
+            }
+        }
+
+        private AudioSource GetInactiveMusicSource()
+        {
+            return activeMusicSource == musicSourceA ? musicSourceB : musicSourceA;
         }
 
         public void PlayMenuMusic()
         {
-            if (musicSource == null) return;
-            if (musicSource.clip == menuMusicClip && musicSource.isPlaying) return;
-            musicSource.clip = menuMusicClip;
-            musicSource.Play();
+            if (menuMusicClip == null)
+            {
+                menuMusicClip = LoadMusicTrack(MenuTrackName, 98f, 0, out bool loadedReal);
+                IsUsingRealMusic = loadedReal;
+            }
+            CrossfadeTo(menuMusicClip);
         }
 
-        public void PlayCombatMusic()
+        public void PlayCombatMusic() => PlayChapterMusic(1);
+
+        public void PlayChapterMusic(int chapterNumber)
         {
-            if (musicSource == null) return;
-            if (combatMusicClip == null) combatMusicClip = SynthesizeGrooveTrack("CombatTheme", 126f, true);
-            if (musicSource.clip == combatMusicClip && musicSource.isPlaying) return;
-            musicSource.clip = combatMusicClip;
-            musicSource.Play();
+            int idx = Mathf.Clamp(chapterNumber - 1, 0, ChapterTrackNames.Length - 1);
+            if (chapterMusicClips[idx] == null)
+            {
+                float[] fallbackBpms = { 122f, 128f, 132f, 130f, 138f };
+                chapterMusicClips[idx] = LoadMusicTrack(ChapterTrackNames[idx], fallbackBpms[idx], idx + 1, out bool loadedReal);
+                if (loadedReal) IsUsingRealMusic = true;
+            }
+            CrossfadeTo(chapterMusicClips[idx]);
+        }
+
+        private void CrossfadeTo(AudioClip targetClip)
+        {
+            if (targetClip == null || musicSourceA == null || musicSourceB == null) return;
+
+            if (activeMusicSource != null && activeMusicSource.clip == targetClip && activeMusicSource.isPlaying)
+            {
+                return;
+            }
+
+            if (crossfadeRoutine != null)
+            {
+                StopCoroutine(crossfadeRoutine);
+                crossfadeRoutine = null;
+            }
+
+            // First track start: play immediately at full target volume
+            if (activeMusicSource == null || !activeMusicSource.isPlaying || activeMusicSource.clip == null)
+            {
+                activeMusicSource = musicSourceA;
+                AudioSource other = musicSourceB;
+                other.Stop();
+                other.clip = null;
+                other.volume = 0f;
+
+                activeMusicSource.clip = targetClip;
+                activeMusicSource.time = 0f;
+                activeBlendWeight = 1f;
+                fadingBlendWeight = 0f;
+                ApplyMusicSourceVolumes();
+                activeMusicSource.Play();
+                return;
+            }
+
+            crossfadeRoutine = StartCoroutine(CrossfadeRoutine(targetClip));
+        }
+
+        private IEnumerator CrossfadeRoutine(AudioClip nextClip)
+        {
+            AudioSource fromSource = activeMusicSource;
+            AudioSource toSource = GetInactiveMusicSource();
+
+            toSource.Stop();
+            toSource.clip = nextClip;
+            toSource.time = 0f;
+            toSource.volume = 0f;
+            toSource.Play();
+
+            activeMusicSource = toSource;
+            float elapsed = 0f;
+
+            while (elapsed < CrossfadeSeconds)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / CrossfadeSeconds);
+                // Smooth equal-power crossfade
+                activeBlendWeight = Mathf.Sin(t * Mathf.PI * 0.5f);
+                fadingBlendWeight = Mathf.Cos(t * Mathf.PI * 0.5f);
+                ApplyMusicSourceVolumes();
+                yield return null;
+            }
+
+            activeBlendWeight = 1f;
+            fadingBlendWeight = 0f;
+            ApplyMusicSourceVolumes();
+
+            fromSource.Stop();
+            fromSource.clip = null;
+            crossfadeRoutine = null;
         }
 
         private static float ToDecibels(float linear)
@@ -113,32 +263,31 @@ namespace IronKnuckle
             return linear <= 0.0001f ? -80f : Mathf.Log10(linear) * 20f;
         }
 
-        /// <summary>Synthesizes a lightweight 22.05kHz 4-bar street-fighter groove (50% faster boot & RAM on mobile).</summary>
-        private static AudioClip SynthesizeGrooveTrack(string clipName, float bpm, bool combat)
+        /// <summary>Emergency fallback groove synthesized ONLY if a Resources/Audio/Music clip is missing.</summary>
+        private static AudioClip SynthesizeFallbackTrack(string clipName, float bpm, int style)
         {
+            bool combat = style > 0;
             const int sr = 22050;
             float beatSec = 60f / bpm;
-            int totalBeats = 16; // 4 bars of 4/4 (Am -> F -> G -> Em)
+            int totalBeats = 16;
             float duration = beatSec * totalBeats;
             int samples = Mathf.RoundToInt(duration * sr);
             float[] data = new float[samples];
 
-            // Bar roots in Hz: A1 (55), F1 (43.65), G1 (49), E1 (41.2)
-            float[] barRoots = new float[] { 55.0f, 43.65f, 49.0f, 41.20f };
-            // Bar chord triads (Hz)
-            float[,] chords = new float[,]
+            float pitchMult = style == 0 ? 1.0f : (style == 1 ? 1.0f : (style == 2 ? 1.122f : (style == 3 ? 0.891f : (style == 4 ? 1.26f : 1.335f))));
+            float[] barRoots = { 55.0f * pitchMult, 43.65f * pitchMult, 49.0f * pitchMult, 41.20f * pitchMult };
+            float[,] chords =
             {
-                { 220.0f, 261.63f, 329.63f }, // Am
-                { 174.61f, 220.0f, 261.63f }, // F
-                { 196.0f, 246.94f, 293.66f }, // G
-                { 164.81f, 196.0f, 246.94f }  // Em
+                { 220.0f * pitchMult, 261.63f * pitchMult, 329.63f * pitchMult },
+                { 174.61f * pitchMult, 220.0f * pitchMult, 261.63f * pitchMult },
+                { 196.0f * pitchMult, 246.94f * pitchMult, 293.66f * pitchMult },
+                { 164.81f * pitchMult, 196.0f * pitchMult, 246.94f * pitchMult }
             };
 
             System.Random rng = new System.Random(clipName.GetHashCode());
             float lpNoise = 0f;
             float bassPhase = 0f;
             float padP1 = 0f, padP2 = 0f, padP3 = 0f;
-            float arpPhase = 0f;
 
             for (int i = 0; i < samples; i++)
             {
@@ -154,11 +303,8 @@ namespace IronKnuckle
                 float white = (float)rng.NextDouble() * 2f - 1f;
                 lpNoise = Mathf.Lerp(lpNoise, white, 0.24f);
 
-                // 1. Fat 808 Kick on syncopated street groove (steps 0, 6, 8, 10, 14)
                 float kick = 0f;
-                bool kickHit = combat
-                    ? (step16 == 0 || step16 == 6 || step16 == 8 || step16 == 14)
-                    : (step16 == 0 || step16 == 10);
+                bool kickHit = combat ? (step16 == 0 || step16 == 6 || step16 == 8 || step16 == 14) : (step16 == 0 || step16 == 10);
                 if (kickHit)
                 {
                     float kEnv = Mathf.Exp(-stepTime * 16f);
@@ -166,34 +312,19 @@ namespace IronKnuckle
                     kick = Mathf.Sin(2f * Mathf.PI * kFreq * stepTime) * kEnv * 0.48f;
                 }
 
-                // 2. Crisp Layered Snare/Clap on beats 1 and 3 (steps 4 and 12)
                 float snare = 0f;
                 if (step16 == 4 || step16 == 12)
                 {
                     float sEnv = Mathf.Exp(-stepTime * 20f);
                     float body = Mathf.Sin(2f * Mathf.PI * 195f * stepTime) * Mathf.Exp(-stepTime * 34f) * 0.25f;
-                    snare = (lpNoise * 0.34f + white * 0.14f) * sEnv + body;
-                    snare *= combat ? 0.52f : 0.32f;
+                    snare = ((lpNoise * 0.34f + white * 0.14f) * sEnv + body) * (combat ? 0.52f : 0.32f);
                 }
 
-                // 3. Tight Closed Hi-Hat on 8th / 16th groove
-                float hat = 0f;
-                if (step16 % 2 == 0 || (combat && step16 % 4 == 3))
-                {
-                    float hEnv = Mathf.Exp(-stepTime * 68f);
-                    float hp = white - lpNoise;
-                    hat = hp * hEnv * (combat ? 0.14f : 0.08f);
-                }
-
-                // 4. Warm Octave Synth Bass
                 float root = barRoots[barIdx];
-                float bFreq = (step16 % 4 == 2 && combat) ? root * 2f : root;
-                bassPhase += (2f * Mathf.PI * bFreq) / sr;
+                bassPhase += (2f * Mathf.PI * root) / sr;
                 float bEnv = Mathf.Exp(-inBeat * (combat ? 2.4f : 1.6f));
-                float rawBass = Mathf.Sin(bassPhase) * 0.75f + Mathf.Sin(bassPhase * 2f) * 0.25f;
-                float bass = (float)System.Math.Tanh(rawBass * 1.4f) * bEnv * 0.28f;
+                float bass = (float)System.Math.Tanh((Mathf.Sin(bassPhase) * 0.75f + Mathf.Sin(bassPhase * 2f) * 0.25f) * 1.4f) * bEnv * 0.28f;
 
-                // 5. Lush Warm Electric-Piano Chord Pad
                 padP1 += (2f * Mathf.PI * chords[barIdx, 0]) / sr;
                 padP2 += (2f * Mathf.PI * chords[barIdx, 1]) / sr;
                 padP3 += (2f * Mathf.PI * chords[barIdx, 2]) / sr;
@@ -201,18 +332,8 @@ namespace IronKnuckle
                 float padEnv = Mathf.Sin(Mathf.Clamp01(barT * 3.5f) * Mathf.PI * 0.5f) * (1f - barT * 0.55f);
                 float pad = (Mathf.Sin(padP1) + Mathf.Sin(padP2) + Mathf.Sin(padP3)) * 0.055f * padEnv;
 
-                // 6. Combat Energy Synth Pluck Arpeggio
-                float arp = 0f;
-                if (combat && (step16 % 2 == 0))
-                {
-                    float aFreq = chords[barIdx, (step16 / 2) % 3] * 2f;
-                    arpPhase += (2f * Mathf.PI * aFreq) / sr;
-                    float aEnv = Mathf.Exp(-stepTime * 18f);
-                    arp = Mathf.Sin(arpPhase) * aEnv * 0.09f;
-                }
-
-                float mix = kick + snare + hat + bass + pad + arp;
-                data[i] = (float)System.Math.Tanh(mix * 1.15f) * 0.88f;
+                float mix = kick + snare + bass + pad;
+                data[i] = (float)System.Math.Tanh(mix * 1.15f) * 0.85f;
             }
 
             AudioClip clip = AudioClip.Create(clipName, samples, 1, sr, false);

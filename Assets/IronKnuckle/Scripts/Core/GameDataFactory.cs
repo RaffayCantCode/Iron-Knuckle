@@ -126,7 +126,7 @@ namespace IronKnuckle
                 levelDefinitions[3] = MakeLevelDef(4, "Nightclub VIP Hall", "The Twin Enforcers", "", LevelTheme.NightclubVIP,
                     2.90f, 2.05f, 110, 3, 250f, 0.50f, 7,
                     new Color(0.68f, 0.62f, 0.82f), new Color(0.58f, 0.52f, 0.74f), new Color(0.74f, 0.42f, 0.78f), new Color(0.82f, 0.22f, 0.52f), new Color(0.92f, 0.24f, 0.88f));
-                levelDefinitions[4] = MakeLevelDef(5, "Loan Shark Penthouse", "Chairman Kang", "", LevelTheme.LoanSharkPenthouse,
+                levelDefinitions[4] = MakeLevelDef(5, "Penthouse", "Chairman Kang", "", LevelTheme.LoanSharkPenthouse,
                     3.80f, 2.50f, 160, 4, 300f, 0.45f, 8,
                     new Color(0.94f, 0.91f, 0.84f), new Color(0.85f, 0.81f, 0.72f), new Color(0.88f, 0.76f, 0.48f), new Color(0.78f, 0.18f, 0.22f), new Color(1f, 0.85f, 0.25f));
             }

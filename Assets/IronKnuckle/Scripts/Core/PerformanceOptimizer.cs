@@ -13,48 +13,46 @@ namespace IronKnuckle
     {
         public static bool IsLowEndDevice { get; private set; }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void ApplyBootOptimizations()
         {
-            Screen.sleepTimeout = SleepTimeout.NeverSleep;
-
-            // Detect older / low-RAM Android devices (<= 3 GB RAM or <= 4 CPU cores)
-            IsLowEndDevice = Application.isMobilePlatform &&
-                             (SystemInfo.systemMemorySize <= 3200 || SystemInfo.processorCount <= 4);
-
-            // Cap frame rate cleanly instead of sluggish default 30fps or uncapped thermal throttling
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = IsLowEndDevice ? 60 : 60;
-
-            // Lightweight mobile PhysX settings (massive CPU savings on quad-core ARM phones)
-            Physics.defaultSolverIterations = 4;
-            Physics.defaultSolverVelocityIterations = 1;
-
-            // Keep skinning & texture filtering lightweight
-            QualitySettings.skinWeights = SkinWeights.TwoBones;
-            if (IsLowEndDevice)
+            try
             {
-                QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
-                QualitySettings.lodBias = 0.7f;
-            }
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
-            // Tune active URP pipeline asset dynamically for budget devices
-            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
-            {
+                // Detect older / low-RAM Android devices (<= 3 GB RAM or <= 4 CPU cores)
+                IsLowEndDevice = Application.isMobilePlatform &&
+                                 (SystemInfo.systemMemorySize <= 3200 || SystemInfo.processorCount <= 4);
+
+                // Cap frame rate cleanly instead of sluggish default 30fps or uncapped thermal throttling
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = 60;
+
+                // Lightweight mobile PhysX & quality settings
+                Physics.defaultSolverIterations = 4;
+                Physics.defaultSolverVelocityIterations = 1;
+                QualitySettings.skinWeights = SkinWeights.TwoBones;
+
                 if (IsLowEndDevice)
                 {
-                    urp.renderScale = 0.80f;
-                    urp.msaaSampleCount = 1;
-                    urp.shadowDistance = 22f;
-                    urp.supportsHDR = false;
+                    QualitySettings.pixelLightCount = 1;
+                    QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
+                    QualitySettings.lodBias = 0.7f;
                 }
-                else if (Application.isMobilePlatform)
+
+                // Never mutate URP shadowCascadeCount at runtime on Android (baked cleanly into Mobile_RPAsset).
+                // Only dial down renderScale / MSAA dynamically on truly low-RAM budget devices.
+                if (IsLowEndDevice && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
                 {
-                    urp.renderScale = 0.90f;
-                    urp.msaaSampleCount = 2;
-                    urp.shadowDistance = 28f;
+                    urp.renderScale = 0.78f;
+                    urp.msaaSampleCount = 1;
+                    urp.shadowDistance = 20f;
                     urp.supportsHDR = false;
                 }
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[PerformanceOptimizer] Skipped non-critical mobile optimization: " + ex.Message);
             }
         }
     }

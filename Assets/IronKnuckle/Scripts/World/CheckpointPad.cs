@@ -34,8 +34,8 @@ namespace IronKnuckle
         {
             if (labelRoot != null) labelRoot.SetActive(isReady);
             if (padRenderer == null) return;
-            if (activated) padRenderer.material.color = new Color(0.2f, 0.95f, 0.45f);
-            else if (isReady) padRenderer.material.color = new Color(0.2f, 0.8f, 1f);
+            if (activated) padRenderer.material.color = new Color(0.18f, 0.96f, 0.44f);
+            else if (isReady) padRenderer.material.color = new Color(0.22f, 0.94f, 0.52f);
             else padRenderer.material.color = new Color(0.25f, 0.25f, 0.3f);
         }
 
@@ -53,7 +53,7 @@ namespace IronKnuckle
                 GameManager.Instance.SetCheckpoint(transform.position);
                 if (GameManager.Instance.Hud != null)
                 {
-                    GameManager.Instance.Hud.ShowBanner("CHECKPOINT SAVED! (+35% HP)", new Color(0.25f, 0.95f, 0.65f), 2.0f);
+                    GameManager.Instance.Hud.ShowBanner("CHECKPOINT REACHED! (+35% HP)", new Color(0.22f, 0.96f, 0.52f), 2.1f);
                 }
             }
 

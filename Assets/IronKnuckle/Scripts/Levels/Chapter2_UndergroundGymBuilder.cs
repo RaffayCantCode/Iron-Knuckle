@@ -19,9 +19,8 @@ namespace IronKnuckle
                 new ZoneSpec
                 {
                     zoneName = "Gym Reception Hall", centerX = 0f, width = 9.0f, length = 21f,
-                    hasWaveBuilding = false, staticEnemyCount = 2,
-                    hasSideWing = true, sideWingOnRight = false, sideWingName = "LOCKER ANNEX",
-                    sideWingEnemies = new int[] { 0, 1, 0 }
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = false
                 },
                 new ZoneSpec
                 {
@@ -49,6 +48,8 @@ namespace IronKnuckle
                     zoneName = "Coach's Back Hall", centerX = 2.4f, width = 11.4f, length = 22f,
                     hasWaveBuilding = true, buildingOnRight = true, buildingSign = "COACH OFFICE",
                     staticEnemyCount = 2,
+                    hasSideWing = true, sideWingOnRight = false, sideWingName = "LOCKER ANNEX",
+                    sideWingEnemies = new int[] { 0, 1, 2 },
                     doorWaves = new List<int[]> { new int[] { 0, 1, 1 }, new int[] { 2, 1, 1 } }
                 }
             };
@@ -60,22 +61,25 @@ namespace IronKnuckle
             {
                 return new RoomPalette
                 {
-                    tileA = new Color(0.72f, 0.84f, 0.96f), tileB = new Color(0.62f, 0.76f, 0.90f),
-                    wallCol = new Color(0.58f, 0.72f, 0.88f), runnerCol = new Color(0.24f, 0.44f, 0.72f)
+                    tileA = new Color(0.56f, 0.64f, 0.76f), tileB = new Color(0.48f, 0.56f, 0.68f),
+                    wallCol = new Color(0.52f, 0.62f, 0.74f), runnerCol = new Color(0.24f, 0.44f, 0.72f),
+                    floorTex = "Ch2_Ring_Canvas", wallTex = "Ch2_Gym_Wall"
                 };
             }
             if (roomIndex % 2 == 0)
             {
                 return new RoomPalette
                 {
-                    tileA = new Color(0.88f, 0.78f, 0.66f), tileB = new Color(0.82f, 0.71f, 0.58f),
-                    wallCol = new Color(0.88f, 0.56f, 0.42f), runnerCol = new Color(0.84f, 0.26f, 0.22f)
+                    tileA = new Color(0.48f, 0.56f, 0.64f), tileB = new Color(0.42f, 0.50f, 0.58f),
+                    wallCol = new Color(0.72f, 0.46f, 0.38f), runnerCol = new Color(0.76f, 0.24f, 0.22f),
+                    floorTex = "Ch2_Gym_RubberMat", wallTex = "Ch2_Gym_Wall"
                 };
             }
             return new RoomPalette
             {
-                tileA = new Color(0.76f, 0.86f, 0.94f), tileB = new Color(0.66f, 0.78f, 0.88f),
-                wallCol = new Color(0.62f, 0.74f, 0.86f), runnerCol = new Color(0.92f, 0.44f, 0.18f)
+                tileA = new Color(0.50f, 0.58f, 0.66f), tileB = new Color(0.44f, 0.52f, 0.60f),
+                wallCol = new Color(0.52f, 0.62f, 0.74f), runnerCol = new Color(0.84f, 0.40f, 0.16f),
+                floorTex = "Ch2_Gym_RubberMat", wallTex = "Ch2_Gym_Wall"
             };
         }
 

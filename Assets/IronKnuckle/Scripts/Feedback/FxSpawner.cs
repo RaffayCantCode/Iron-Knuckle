@@ -28,6 +28,22 @@ namespace IronKnuckle
         private static Material sharedRingMaterial;
         private static MaterialPropertyBlock propBlock;
         private static int splatLayerOrder;
+        private static readonly System.Collections.Generic.Queue<BloodSplatFX> activeSplats = new System.Collections.Generic.Queue<BloodSplatFX>();
+
+        // Tunable Combat Readability Constants (keep combat crisp & unobscured on 9:16 mobile)
+        public const float SparkScaleMult = 0.48f;
+        public const int MaxSparkBurstCount = 12;
+        public const float BloodDropScaleMult = 0.50f;
+        public const int MaxBloodSprayCount = 6;
+        public const float SplatScaleMult = 0.45f;
+        public const float SplatHoldMin = 2.0f;
+        public const float SplatHoldMax = 3.0f;
+        public const float SplatFadeDur = 0.65f;
+        public const int MaxActiveSplats = 10;
+        public const float RingRadiusScale = 0.55f;
+        public const float MaxRingRadius = 2.2f;
+        public const float RingDuration = 0.20f;
+        public const float RingAlpha = 0.45f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -46,12 +62,14 @@ namespace IronKnuckle
             ringPool = null;
             poolRoot = null;
             splatLayerOrder = 0;
+            activeSplats.Clear();
         }
 
         public static void Burst(Vector3 position, Color color, int count = 12)
         {
             EnsurePools();
-            for (int i = 0; i < count; i++)
+            int clamped = Mathf.Min(count, MaxSparkBurstCount);
+            for (int i = 0; i < clamped; i++)
             {
                 FxSpawner fx = sparkPool.Get();
                 fx.Activate(position, color);
@@ -68,20 +86,30 @@ namespace IronKnuckle
             flatDir.y = 0f;
             flatDir.Normalize();
 
-            for (int i = 0; i < count; i++)
+            int clamped = Mathf.Min(count, MaxBloodSprayCount);
+            for (int i = 0; i < clamped; i++)
             {
                 BloodDropletFX drop = bloodDropPool.Get();
                 drop.Activate(position, flatDir);
             }
         }
 
-        /// <summary>Spawns an elastic-popping multi-lobe crimson floor splatter that persists ~8s then fades.</summary>
+        /// <summary>Spawns a compact, elastic-popping floor blood splatter that fades quickly to keep the floor readable.</summary>
         public static void BloodSplat(Vector3 groundPos, float scale = 1.0f)
         {
             EnsurePools();
+            while (activeSplats.Count >= MaxActiveSplats)
+            {
+                BloodSplatFX oldest = activeSplats.Dequeue();
+                if (oldest != null && oldest.gameObject.activeSelf)
+                {
+                    bloodSplatPool.Release(oldest);
+                }
+            }
             BloodSplatFX splat = bloodSplatPool.Get();
             float yOffset = 0.018f + (splatLayerOrder++ % 14) * 0.0014f;
-            splat.Activate(new Vector3(groundPos.x, yOffset, groundPos.z), scale);
+            splat.Activate(new Vector3(groundPos.x, yOffset, groundPos.z), scale * SplatScaleMult);
+            activeSplats.Enqueue(splat);
         }
 
         /// <summary>Spawns a crisp hollow expanding 3D neon energy ring (for Shockwaves, Thunder, Unlocks).</summary>
@@ -114,7 +142,7 @@ namespace IronKnuckle
             }
             if (sharedRingMesh == null)
             {
-                sharedRingMesh = BuildHollowRingMesh(32, 0.78f, 1.0f);
+                sharedRingMesh = BuildHollowRingMesh(32, 0.88f, 1.0f);
             }
             if (sharedLitMaterial == null)
             {
@@ -129,7 +157,7 @@ namespace IronKnuckle
             }
             if (sharedRingMaterial == null)
             {
-                sharedRingMaterial = new Material(StylizedArtFactory.UnlitShader);
+                sharedRingMaterial = new Material(StylizedArtFactory.SpriteShader);
             }
             if (propBlock == null) propBlock = new MaterialPropertyBlock();
 
@@ -251,8 +279,8 @@ namespace IronKnuckle
                 float sin = Mathf.Sin(angle);
                 verts[i * 4 + 0] = new Vector3(cos * innerR, 0.02f, sin * innerR);
                 verts[i * 4 + 1] = new Vector3(cos * outerR, 0.02f, sin * outerR);
-                verts[i * 4 + 2] = new Vector3(cos * outerR, 0.34f, sin * outerR);
-                verts[i * 4 + 3] = new Vector3(cos * innerR, 0.22f, sin * innerR);
+                verts[i * 4 + 2] = new Vector3(cos * outerR, 0.06f, sin * outerR);
+                verts[i * 4 + 3] = new Vector3(cos * innerR, 0.05f, sin * innerR);
 
                 int next = (i + 1) % segments;
                 int t = i * 12;
@@ -281,15 +309,15 @@ namespace IronKnuckle
         private void Activate(Vector3 position, Color color)
         {
             transform.position = position;
-            float size = Random.Range(0.09f, 0.22f);
+            float size = Random.Range(0.09f, 0.20f) * SparkScaleMult;
             initialScale = Vector3.one * size;
             transform.localScale = initialScale;
             transform.rotation = Random.rotation;
 
             Vector3 dir = Random.onUnitSphere;
             dir.y = Mathf.Abs(dir.y) * 0.85f + 0.25f;
-            velocity = dir.normalized * Random.Range(2.2f, 6.8f);
-            lifetime = Random.Range(0.22f, 0.45f);
+            velocity = dir.normalized * Random.Range(2.0f, 5.2f);
+            lifetime = Random.Range(0.14f, 0.28f);
             elapsed = 0f;
 
             if (meshRenderer != null)
@@ -346,11 +374,11 @@ namespace IronKnuckle
 
         public void Activate(Vector3 position, Vector3 hitDir)
         {
-            transform.position = position + Random.insideUnitSphere * 0.16f;
-            baseWidth = Random.Range(0.08f, 0.17f);
+            transform.position = position + Random.insideUnitSphere * 0.12f;
+            baseWidth = Random.Range(0.08f, 0.16f) * FxSpawner.BloodDropScaleMult;
             hitFloor = false;
             elapsed = 0f;
-            lifetime = Random.Range(0.30f, 0.56f);
+            lifetime = Random.Range(0.18f, 0.32f);
 
             // Cone spray mostly forward in the punch direction with juicy upward arc!
             Vector3 spread = hitDir * Random.Range(3.2f, 7.8f)
@@ -424,9 +452,9 @@ namespace IronKnuckle
         {
             transform.position = pos;
             transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-            targetScale = scale * Random.Range(0.88f, 1.18f);
+            targetScale = scale * Random.Range(0.88f, 1.12f);
             elapsed = 0f;
-            holdDuration = Random.Range(6.8f, 9.2f);
+            holdDuration = Random.Range(FxSpawner.SplatHoldMin, FxSpawner.SplatHoldMax);
             transform.localScale = Vector3.zero;
 
             Color mainCol = new Color(Random.Range(0.56f, 0.76f), 0.03f, 0.06f);
@@ -444,7 +472,7 @@ namespace IronKnuckle
         {
             elapsed += Time.deltaTime;
             const float popDur = 0.12f;
-            const float fadeDur = 1.4f;
+            float fadeDur = FxSpawner.SplatFadeDur;
 
             if (elapsed < popDur)
             {
@@ -480,6 +508,7 @@ namespace IronKnuckle
         private float maxRadius;
         private float elapsed;
         private float duration;
+        private Color baseColor;
 
         public void Init(MeshRenderer mr, ObjectPool<ShockwaveRingFX> pool)
         {
@@ -491,22 +520,25 @@ namespace IronKnuckle
         {
             transform.position = pos;
             transform.rotation = Quaternion.identity;
-            maxRadius = Mathf.Max(0.8f, radius);
+            maxRadius = Mathf.Clamp(radius * FxSpawner.RingRadiusScale, 0.5f, FxSpawner.MaxRingRadius);
             elapsed = 0f;
-            duration = 0.36f;
-            transform.localScale = new Vector3(0.25f, 1f, 0.25f);
-            FxSpawner.SetRendererColor(meshRenderer, color);
+            duration = FxSpawner.RingDuration;
+            baseColor = color;
+            baseColor.a = FxSpawner.RingAlpha;
+            transform.localScale = new Vector3(0.22f, 1f, 0.22f);
+            FxSpawner.SetRendererColor(meshRenderer, baseColor);
         }
 
         private void Update()
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
-            // Smooth ease-out cubic expansion while circular wall height collapses cleanly to 0!
             float ease = 1f - Mathf.Pow(1f - t, 3f);
-            float r = Mathf.Lerp(0.32f, maxRadius, ease);
-            float wallHeight = Mathf.Lerp(1.25f, 0.01f, t * t);
-            transform.localScale = new Vector3(r, wallHeight, r);
+            float r = Mathf.Lerp(0.24f, maxRadius, ease);
+            transform.localScale = new Vector3(r, Mathf.Lerp(1.0f, 0.2f, t), r);
+            Color faded = baseColor;
+            faded.a = baseColor.a * (1f - t);
+            FxSpawner.SetRendererColor(meshRenderer, faded);
 
             if (elapsed >= duration)
             {

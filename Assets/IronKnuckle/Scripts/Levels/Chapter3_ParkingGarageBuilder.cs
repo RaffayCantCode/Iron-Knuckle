@@ -11,6 +11,8 @@ namespace IronKnuckle
     public sealed class Chapter3_ParkingGarageBuilder : LevelBuilderBase
     {
         public override int ChapterNumber => 3;
+        protected override bool UseUrbanDecor => true;
+        protected override bool UseCarpetRunners => false;
 
         protected override List<ZoneSpec> GetZones()
         {
@@ -19,9 +21,8 @@ namespace IronKnuckle
                 new ZoneSpec
                 {
                     zoneName = "Garage Entry Ramp", centerX = 0f, width = 9.2f, length = 22f,
-                    hasWaveBuilding = false, staticEnemyCount = 2,
-                    hasSideWing = true, sideWingOnRight = true, sideWingName = "SECURITY BOOTH",
-                    sideWingEnemies = new int[] { 0, 2, 1 }
+                    hasWaveBuilding = false, staticEnemyCount = 3,
+                    hasSideWing = false
                 },
                 new ZoneSpec
                 {
@@ -47,8 +48,10 @@ namespace IronKnuckle
                 new ZoneSpec
                 {
                     zoneName = "Upper Deck Tollway", centerX = 2.6f, width = 12.4f, length = 23f,
-                    hasWaveBuilding = true, buildingOnRight = true, buildingSign = "TOLL BOOTH",
+                    hasWaveBuilding = true, buildingOnRight = false, buildingSign = "TOLL BOOTH",
                     staticEnemyCount = 2,
+                    hasSideWing = true, sideWingOnRight = true, sideWingName = "SECURITY BOOTH",
+                    sideWingEnemies = new int[] { 0, 2, 1 },
                     doorWaves = new List<int[]> { new int[] { 2, 0, 2 }, new int[] { 1, 2, 2 } }
                 }
             };
@@ -60,15 +63,17 @@ namespace IronKnuckle
             {
                 return new RoomPalette
                 {
-                    tileA = new Color(0.72f, 0.84f, 0.96f), tileB = new Color(0.62f, 0.76f, 0.90f),
-                    wallCol = new Color(0.58f, 0.72f, 0.88f), runnerCol = new Color(0.24f, 0.44f, 0.72f)
+                    tileA = new Color(0.54f, 0.60f, 0.68f), tileB = new Color(0.46f, 0.52f, 0.60f),
+                    wallCol = new Color(0.48f, 0.56f, 0.68f), runnerCol = new Color(0.24f, 0.44f, 0.72f),
+                    floorTex = "Ch3_Garage_Concrete", wallTex = "Ch2_Gym_Wall"
                 };
             }
             return new RoomPalette
             {
-                tileA = new Color(0.82f, 0.84f, 0.86f), tileB = new Color(0.72f, 0.74f, 0.78f),
-                wallCol = roomIndex % 2 == 0 ? new Color(0.74f, 0.78f, 0.84f) : new Color(0.94f, 0.80f, 0.36f),
-                runnerCol = new Color(0.42f, 0.46f, 0.52f)
+                tileA = new Color(0.56f, 0.59f, 0.64f), tileB = new Color(0.48f, 0.51f, 0.56f),
+                wallCol = roomIndex % 2 == 0 ? new Color(0.52f, 0.56f, 0.64f) : new Color(0.76f, 0.64f, 0.32f),
+                runnerCol = new Color(0.42f, 0.46f, 0.52f),
+                floorTex = "Ch3_Garage_Concrete", wallTex = "Ch2_Gym_Wall"
             };
         }
 

@@ -1,0 +1,206 @@
+================================================================================
+IRON KNUCKLE — THIRD-PARTY GAME ASSET LICENSES & ATTRIBUTION MANIFEST
+================================================================================
+Generated: Phase 2 Asset Acquisition (Unity 6 URP 17.3, Android Portrait 1080x1920)
+All assets below were verified on disk under Assets/GameArt/ with commercial-use
+permissions confirmed against official license terms.
+
+--------------------------------------------------------------------------------
+1. MANDATORY ATTRIBUTIONS (MUST BE DISPLAYED IN SETTINGS -> CREDITS & LICENSES)
+--------------------------------------------------------------------------------
+
+[A] Game-icons.net Combat, UI & Upgrade Vector Icons (30 PNGs)
+- Project Path: Assets/GameArt/UI/Icons/
+  (Icon_Glove, Icon_Stance_Jab, Icon_Stance_Hook, Icon_Stance_Uppercut,
+   Icon_Fist, Icon_Punch, Icon_Shield, Icon_Boot, Icon_Magnet, Icon_Coin,
+   Icon_CashSurge, Icon_Thunder, Icon_Vampire, Icon_Trophy, Icon_Crown,
+   Icon_Crit, Icon_Heart, Icon_Lock, Icon_Keycard, Icon_Play, Icon_Pause,
+   Icon_Gear, Icon_Home, Icon_Shop, Icon_Map, Icon_VideoAd, Icon_Skull,
+   Icon_BoxingRing, Icon_PunchingBag, Icon_MuscleUp)
+- Authors: Lorc, Delapouite, Skoll, sbed, guard13007 (via Game-icons.net)
+- Official Source: https://game-icons.net/ (https://github.com/game-icons/icons)
+- License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+  https://creativecommons.org/licenses/by/3.0/
+- Modifications Made: Rasterized from official SVGs to 256x256 transparent PNGs
+  with pure-white tintable fill and #161B2E cartoon ink outline for Iron Knuckle.
+- Required Credit Line:
+  "Combat & UI Icons by Lorc, Delapouite, Skoll, sbed, and guard13007 via
+   Game-icons.net (CC BY 3.0) — rasterized and outlined for Iron Knuckle."
+
+*(Note: Icon_Star.png and Icon_StarEmpty.png in Assets/GameArt/UI/Icons/ are
+ original geometric 5-point cartoon star vectors authored for Iron Knuckle — CC0.)*
+
+--------------------------------------------------------------------------------
+2. CC0 1.0 UNIVERSAL (PUBLIC DOMAIN — COMMERCIAL USE OK, NO ATTRIBUTION REQ.)
+--------------------------------------------------------------------------------
+
+[B] Quaternius — Universal Animation Library 1 & 2 (Humanoid Combat & Locomotion)
+- Project Path: Assets/GameArt/Characters/Animations/Quaternius/
+  (UAL1_Standard.fbx, UAL2.fbx, UAL2_RM.fbx, Mannequin_F.fbx)
+- Author: Quaternius (Tomas Laulhe)
+- Official Source: https://quaternius.com/packs/universalanimationlibrary.html
+  (Mirrored CC0 sources:
+   https://github.com/IAFahim/quaternius.universalAnimationLibrary.standard
+   https://github.com/tilakpatell/tilakverse-assets)
+- License: CC0 1.0 Universal (Public Domain)
+  https://creativecommons.org/publicdomain/zero/1.0/
+- Attribution: Not required (crediting "Quaternius" appreciated).
+
+[C] Quaternius — Animated Men & Women Characters (16 Rigged Stylized FBX Models)
+- Project Path: Assets/GameArt/Characters/Quaternius_AnimatedCharacters/
+  (Male_Casual.fbx, Male_LongSleeve.fbx, Male_Shirt.fbx, Male_Suit.fbx,
+   Smooth_Male_Casual.fbx, Smooth_Male_LongSleeve.fbx, Smooth_Male_Shirt.fbx,
+   Smooth_Male_Suit.fbx, Female_Alternative.fbx, Female_Casual.fbx,
+   Female_Dress.fbx, Female_TankTop.fbx, Smooth_Female_Alternative.fbx,
+   Smooth_Female_Casual.fbx, Smooth_Female_Dress.fbx, Smooth_Female_TankTop.fbx)
+- Author: Quaternius (Tomas Laulhe)
+- Official Source: https://quaternius.com/
+  (CC0 FBX archive: https://github.com/beep2bleep/FreeAssetsByKenneyNLandQuaternius)
+- License: CC0 1.0 Universal (Public Domain)
+- Attribution: Not required (crediting "Quaternius" appreciated).
+
+[D] Quaternius — Downtown City MegaKit (153 Unity FBX + 33 PNG Textures)
+- Project Path: Assets/GameArt/Environment/Quaternius_CityMegaKit/
+- Author: Quaternius (Tomas Laulhe)
+- Official Source: https://quaternius.com/packs/downtowncitymegakit.html
+  (CC0 mirror: https://github.com/tilakpatell/tilakverse-assets)
+- License: CC0 1.0 Universal (Public Domain)
+- Attribution: Not required.
+- Intended Use: Chapter 1 (Back Alley) & Chapter 3 (Parking Garage) urban
+  facades, fire escapes, curbs, doors, streets, and skyline.
+
+[E] Quaternius — Street Pack (25 Unity FBX + 1 PNG)
+- Project Path: Assets/GameArt/Environment/Quaternius_StreetPack/
+- Author: Quaternius (Tomas Laulhe)
+- Official Source: https://quaternius.com/
+  (CC0 mirror: https://github.com/tilakpatell/tilakverse-assets)
+- License: CC0 1.0 Universal (Public Domain)
+- Attribution: Not required.
+- Intended Use: Chapter 1 (Back Alley) & Chapter 3 (Parking Garage) streetlights,
+  dumpsters, hydrants, benches, signs, and urban obstacles.
+
+[F] Quaternius — Furniture Pack (23 Unity FBX + 1 PNG)
+- Project Path: Assets/GameArt/Environment/Quaternius_FurniturePack/
+- Author: Quaternius (Tomas Laulhe)
+- Official Source: https://quaternius.com/packs/furniture.html
+  (CC0 mirror: https://github.com/tilakpatell/tilakverse-assets)
+- License: CC0 1.0 Universal (Public Domain)
+- Attribution: Not required.
+- Intended Use: Chapter 4 (Nightclub VIP) & Chapter 5 (Penthouse) interior decor.
+
+[G] KayKit — Prototype Bits 1.0 (72 Unity FBX + 1 Palette PNG)
+- Project Path: Assets/GameArt/Environment/KayKit_Prototype/
+- Author: Kay Lousberg (www.kaylousberg.com)
+- Official Source: https://github.com/KayKit-Game-Assets/KayKit-Prototype-Bits-1.0
+- License: CC0 1.0 Universal (Public Domain) — see LICENSE_KayKit_CC0.txt
+- Attribution: Not required.
+- Intended Use: Stylized cartoon barrels, crates, boxes, barriers, cones,
+  targets, and cover props across Chapters 1–3.
+
+[H] KayKit — Furniture Bits 1.0 (53 Unity FBX + 1 Palette PNG)
+- Project Path: Assets/GameArt/Environment/KayKit_Furniture/
+- Author: Kay Lousberg (www.kaylousberg.com)
+- Official Source: https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0
+- License: CC0 1.0 Universal (Public Domain) — see LICENSE_KayKit_CC0.txt
+- Attribution: Not required.
+- Intended Use: Stylized cartoon sofas, armchairs, rugs, lamps, tables, desks,
+  and plants for Chapters 4 & 5.
+
+[I] KayKit — City Builder Bits 1.0 (41 Unity FBX + 1 Palette PNG)
+- Project Path: Assets/GameArt/Environment/KayKit_CityBuilder/
+- Author: Kay Lousberg (www.kaylousberg.com)
+- Official Source: https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0
+- License: CC0 1.0 Universal (Public Domain) — see LICENSE_KayKit_CC0.txt
+- Attribution: Not required.
+- Intended Use: Chunky cartoon city buildings, streetlights, boxes, benches,
+  and rooftop/skyline backdrops.
+
+[J] KayKit — Restaurant Bits 1.0 (144 Unity FBX + 1 Palette PNG)
+- Project Path: Assets/GameArt/Environment/KayKit_Restaurant/
+- Author: Kay Lousberg (www.kaylousberg.com)
+- Official Source: https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0
+- License: CC0 1.0 Universal (Public Domain) — see LICENSE_KayKit_CC0.txt
+- Attribution: Not required.
+- Intended Use: Stylized bar stools, VIP counters, tables, crates, and lounge
+  props for Chapter 4 (Nightclub VIP).
+
+[K] Poly Haven — 1K PBR Surface Textures (18 JPGs: 9 Albedo + 9 Normal Maps)
+- Project Path: Assets/GameArt/Textures/
+  * Ch1_Alley_Asphalt (asphalt_02)
+  * Ch1_Alley_Brick (brick_wall_001)
+  * Ch2_Gym_RubberMat (rubber_tiles)
+  * Ch2_Gym_Wall (concrete_wall_004)
+  * Ch2_Ring_Canvas (fabric_pattern_07)
+  * Ch3_Garage_Concrete (brushed_concrete)
+  * Ch4_Nightclub_Tiles (blue_floor_tiles_01)
+  * Ch5_Penthouse_Wood (herringbone_parquet)
+  * Ch5_Penthouse_Marble (marble_01)
+- Author: Poly Haven Contributors
+- Official Source: https://polyhaven.com/textures (API: https://api.polyhaven.com)
+- License: CC0 1.0 Universal (Public Domain)
+  https://polyhaven.com/license
+- Attribution: Not required.
+
+[L] Flat Casual UI Free (110 HiDPI 2x PNG UI Sprites)
+- Project Path: Assets/GameArt/UI/FlatCasualUI/
+  (badges, bars, buttons w/ normal/pressed/disabled states, forms/tabs/toggles,
+   icon-buttons, icons/ink, items, level nodes, dark/light panels/windows/cards/
+   toasts/wells, pointers, header ribbons, and victory star triads)
+- Author: khurdbeen
+- Official Source: https://khurdbeen.itch.io/flat-casual-ui-free
+- License: CC0 1.0 Universal (Public Domain)
+  https://creativecommons.org/publicdomain/zero/1.0/
+- Attribution: Not required.
+
+[M] Kenney — UI Pack (434 HiDPI Double PNG UI Sprites across 6 Colorways)
+- Project Path: Assets/GameArt/UI/KenneyUIPack/
+  (Blue, Green, Yellow, Red, Grey, Extra — glossy 3D-beveled rectangle/round/
+   square buttons, 9-slice borders/inputs, horizontal/vertical sliders, checkmarks,
+   arrows, stars, and dividers)
+- Author: Kenney (www.kenney.nl)
+- Official Source: https://kenney.nl/assets/ui-pack
+- License: CC0 1.0 Universal (Public Domain)
+  https://creativecommons.org/publicdomain/zero/1.0/
+- Attribution: Not required (crediting "Kenney" appreciated).
+
+--------------------------------------------------------------------------------
+3. SIL OPEN FONT LICENSE 1.1 (ALREADY IN PROJECT)
+--------------------------------------------------------------------------------
+
+[N] Google Fonts — Lilita One & Fredoka
+- Project Path: Assets/GameArt/Fonts/LilitaOne-Regular.ttf & Assets/Resources/Fonts/
+- Official Source: https://fonts.google.com/specimen/Lilita+One , https://fonts.google.com/specimen/Fredoka
+- License: SIL Open Font License 1.1 (Commercial use OK)
+
+--------------------------------------------------------------------------------
+4. SOUNDTRACK & AUDIO ASSETS (MIXKIT STOCK MUSIC FREE LICENSE — COMMERCIAL OK)
+--------------------------------------------------------------------------------
+
+[O] Mixkit Studio OST Music Tracks (6 MP3s — Main Menu + Chapters 1–5)
+- Project Path: Assets/IronKnuckle/Resources/Audio/Music/
+  * MenuTheme.mp3          — "The Mafia" by Michael Ramir C.
+                             (https://assets.mixkit.co/music/929/929.mp3)
+  * Ch1_BackAlley.mp3      — "Billy the Kid" by Arulo
+                             (https://assets.mixkit.co/music/399/399.mp3)
+  * Ch2_UndergroundGym.mp3 — "Sparta" by Arulo
+                             (https://assets.mixkit.co/music/370/370.mp3)
+  * Ch3_ParkingGarage.mp3  — "Greed" by Arulo
+                             (https://assets.mixkit.co/music/404/404.mp3)
+  * Ch4_NightclubVIP.mp3   — "Cyberpunk City" by Alejandro Magaña (A. M.)
+                             (https://assets.mixkit.co/music/140/140.mp3)
+  * Ch5_PenthouseBoss.mp3  — "Epical Drums 05" by Grigoriy Nuzhny
+                             (https://assets.mixkit.co/music/680/680.mp3)
+- License: Mixkit Stock Music Free License (Commercial games & apps permitted;
+  no attribution required, credited here for transparency).
+  https://mixkit.co/license/#musicFree
+
+--------------------------------------------------------------------------------
+5. PENDING / BROWSER-AGENT OR UNITY ASSET STORE PACKS (NOT YET IMPORTED HERE)
+--------------------------------------------------------------------------------
+Note: Kenney CC0 packs (UI Pack, Game Icons, Mini Characters, Furniture Kit,
+Car Kit, Particle Pack) are handled by the parallel Browser agent (CC0 1.0).
+Unity Asset Store free packs (ithappy Creative Characters FREE, 2D Casual UI HD,
+2D Mobile Game UI Kit, Cartoon FX Remaster Free) and itch.io/Mixamo packs
+requiring browser login/clicks should be added via browser / Asset Store EULA
+and appended here once imported.
+================================================================================

@@ -38,14 +38,12 @@ namespace IronKnuckle
             if (rootPanel == null) rootPanel = gameObject;
             manager = gm;
 
-            // Shuffle pool and draft up to 3 distinct boxing perks!
+            // Shuffle full 11-augment pool and draft 3 distinct temporary run-only augments!
+            UpgradeSO[] effectivePool = (pool != null && pool.Length >= 10) ? pool : UpgradeSO.BuildRunAugmentPool();
             List<UpgradeSO> candidates = new List<UpgradeSO>();
-            if (pool != null)
+            for (int i = 0; i < effectivePool.Length; i++)
             {
-                for (int i = 0; i < pool.Length; i++)
-                {
-                    if (pool[i] != null) candidates.Add(pool[i]);
-                }
+                if (effectivePool[i] != null) candidates.Add(effectivePool[i]);
             }
             for (int i = candidates.Count - 1; i > 0; i--)
             {
@@ -79,13 +77,20 @@ namespace IronKnuckle
                 }
 
                 if (cardTitles != null && i < cardTitles.Length && cardTitles[i] != null)
-                    cardTitles[i].text = $"[{i + 1}]  {up.title.ToUpper()}";
+                    cardTitles[i].text = up.title.ToUpper();
 
                 if (cardDescriptions != null && i < cardDescriptions.Length && cardDescriptions[i] != null)
                     cardDescriptions[i].text = up.description;
 
                 if (cardLevelLabels != null && i < cardLevelLabels.Length && cardLevelLabels[i] != null)
-                    cardLevelLabels[i].text = $"RANK {nextLvl}   •   TAP OR PRESS [{i + 1}]";
+                {
+                    string rarityTag = up.rarity == AugmentRarity.Epic ? "EPIC"
+                        : (up.rarity == AugmentRarity.Rare ? "RARE" : "COMMON");
+                    cardLevelLabels[i].text = $"{rarityTag}  ·  LV {nextLvl}  ·  THIS RUN ONLY";
+                    cardLevelLabels[i].color = up.rarity == AugmentRarity.Epic
+                        ? new Color(1f, 0.86f, 0.22f)
+                        : (up.rarity == AugmentRarity.Rare ? new Color(0.38f, 0.92f, 1f) : new Color(0.84f, 0.92f, 1f));
+                }
 
                 if (cardButtons[i] != null)
                 {
@@ -106,6 +111,10 @@ namespace IronKnuckle
                 case UpgradeType.ThunderFists: return MobileIconType.Thunder;
                 case UpgradeType.CritKnuckles: return MobileIconType.Crit;
                 case UpgradeType.CashSurge: return MobileIconType.CashSurge;
+                case UpgradeType.GlassCannon: return MobileIconType.Punch;
+                case UpgradeType.ShieldBreaker: return MobileIconType.Fist;
+                case UpgradeType.ShockwaveStep: return MobileIconType.Thunder;
+                case UpgradeType.SecondWind: return MobileIconType.Heart;
                 default: return MobileIconType.StarFilled;
             }
         }

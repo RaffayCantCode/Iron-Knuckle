@@ -16,6 +16,10 @@ namespace IronKnuckle
     public class EnemyController : MonoBehaviour
     {
         private static readonly List<EnemyController> activeEnemies = new List<EnemyController>();
+        private static readonly float[] FeelerAngles = { 35f, -35f, 70f, -70f };
+        private static MaterialPropertyBlock telegraphPropBlock;
+        private static readonly int BaseColorPropId = Shader.PropertyToID("_BaseColor");
+        private static readonly int ColorPropId = Shader.PropertyToID("_Color");
         public static IReadOnlyList<EnemyController> ActiveEnemies => activeEnemies;
 
         [Header("Data Asset")]
@@ -36,6 +40,7 @@ namespace IronKnuckle
         [SerializeField] private GameObject sleepIndicator;
         [SerializeField] private Transform hpBarFill;
         [SerializeField] private GameObject hpBarRoot;
+        [SerializeField] private GameObject shieldBarRoot;
 
         [Header("Loot Prefab")]
         [SerializeField] private LootPickup cashPickupPrefab;
@@ -54,6 +59,7 @@ namespace IronKnuckle
         public bool IsArmored { get; private set; }
         public bool IsUnstoppableSlam { get; private set; }
         public bool IsDead { get; private set; }
+        public bool HasHitPlayer { get; private set; }
         public float BodyRadius { get; private set; } = 0.55f;
 
         private Rigidbody rb;
@@ -71,16 +77,30 @@ namespace IronKnuckle
         // Knockback & wall slam state
         private Vector3 knockbackVelocity;
         private Vector3 lastHitDirection = Vector3.back;
+        private bool lastHitWasHeavyOrCrit;
         private bool canWallSlam;
         private float wallSlamBonusDmg;
         private float wallSlamMinSpd;
+
+        // Smart obstacle avoidance & stuck recovery
+        private float avoidSideTimer;
+        private float avoidSideSign = 1f;
+        private Vector3 stuckCheckPos;
+        private float stuckCheckTimer;
 
         // Boss phase tracking
         private int bossCombosDone;
         private int bossHitsInCurrentCombo;
         private bool bossInGuardPhase;
         private float bossGuardPhaseTimer;
+        private float bossCircleTimer;
+        private float bossCircleSign = 1f;
         private bool bossSummonedBackup;
+
+        // Checkpoint respawn origin (captured once world placement finishes)
+        private Vector3 spawnPosition;
+        private Quaternion spawnRotation = Quaternion.identity;
+        private bool spawnOriginCaptured;
 
         private void Awake()
         {
@@ -90,7 +110,7 @@ namespace IronKnuckle
             CapsuleCollider cap = GetComponent<CapsuleCollider>();
             if (cap != null) BodyRadius = cap.radius * Mathf.Max(transform.localScale.x, transform.localScale.z);
 
-            MaxHealth = (data != null ? data.maxHealth : 40f) * difficultyHpMult;
+            MaxHealth = (data != null ? data.maxHealth : 40f) * difficultyHpMult * SaveManager.GetDifficultyHpMult();
             CurrentHealth = MaxHealth;
             IsArmored = data != null && data.startsArmored;
             float[] flankSlots = new float[] { 0f, -52f, 52f, -108f, 108f, 155f };
@@ -107,12 +127,109 @@ namespace IronKnuckle
             UpdateHpBar();
         }
 
+        private void Start()
+        {
+            if (!spawnOriginCaptured)
+            {
+                spawnPosition = transform.position;
+                spawnRotation = transform.rotation;
+                spawnOriginCaptured = true;
+            }
+        }
+
+        public void SetSpawnOrigin(Vector3 worldPos, Quaternion worldRot)
+        {
+            spawnPosition = worldPos;
+            spawnRotation = worldRot;
+            spawnOriginCaptured = true;
+        }
+
+        /// <summary>
+        /// Resets a still-living enemy/boss back to 100% HP, initial guard/shield state,
+        /// and its spawn position when the player respawns at a Section Checkpoint.
+        /// Already-killed enemies from prior cleared sections stay dead.
+        /// </summary>
+        public void ResetForCheckpointRespawn()
+        {
+            if (IsDead || !gameObject.activeInHierarchy) return;
+
+            if (!spawnOriginCaptured)
+            {
+                spawnPosition = transform.position;
+                spawnRotation = transform.rotation;
+                spawnOriginCaptured = true;
+            }
+
+            CurrentHealth = MaxHealth;
+            IsArmored = data != null && data.startsArmored;
+            IsUnstoppableSlam = false;
+            HasHitPlayer = false;
+            State = EnemyState.Sleeping;
+
+            stateTimer = 0f;
+            attackCooldownTimer = 0.45f;
+            whiteFlashTimer = 0f;
+            interruptPoiseTimer = 0f;
+            attacksCompleted = 0;
+            knockbackVelocity = Vector3.zero;
+            canWallSlam = false;
+            avoidSideTimer = 0f;
+            stuckCheckTimer = 0f;
+
+            bossCombosDone = 0;
+            bossHitsInCurrentCombo = 0;
+            bossInGuardPhase = false;
+            bossGuardPhaseTimer = 0f;
+            bossCircleTimer = 0f;
+            bossSummonedBackup = false;
+
+            if (rb != null)
+            {
+                rb.linearVelocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.position = spawnPosition;
+                rb.rotation = spawnRotation;
+            }
+            transform.SetPositionAndRotation(spawnPosition, spawnRotation);
+
+            if (visualRoot != null && animatorRig == null) visualRoot.localScale = Vector3.one;
+            if (animatorRig != null)
+            {
+                animatorRig.RestoreBaseColors();
+                animatorRig.SetEngagedGuard(false, false);
+            }
+            else if (bodyRenderer != null && bodyRenderer.material != null)
+            {
+                bodyRenderer.material.color = baseBodyColor;
+            }
+
+            if (sleepIndicator != null) sleepIndicator.SetActive(true);
+            SetTelegraphVisible(false, 0f);
+            UpdateArmorVisual();
+            UpdateHpBar();
+        }
+
+        public static int ResetAllLivingEnemiesForCheckpointRespawn()
+        {
+            int resetCount = 0;
+            for (int i = 0; i < activeEnemies.Count; i++)
+            {
+                EnemyController e = activeEnemies[i];
+                if (e != null && !e.IsDead && e.gameObject.activeInHierarchy)
+                {
+                    e.ResetForCheckpointRespawn();
+                    resetCount++;
+                }
+            }
+            return resetCount;
+        }
+
         public void ApplyDifficultyScaling(float hpMult, float dmgMult, bool fastDash = false)
         {
             difficultyHpMult = Mathf.Max(0.5f, hpMult);
-            difficultyDmgMult = Mathf.Max(0.5f, dmgMult);
+            difficultyDmgMult = Mathf.Max(0.5f, dmgMult) * SaveManager.GetDifficultyDmgMult();
             isFastDasher = fastDash;
-            MaxHealth = (data != null ? data.maxHealth : 40f) * difficultyHpMult;
+            MaxHealth = (data != null ? data.maxHealth : 40f) * difficultyHpMult * SaveManager.GetDifficultyHpMult();
             CurrentHealth = MaxHealth;
             UpdateHpBar();
         }
@@ -155,11 +272,30 @@ namespace IronKnuckle
                     ExitBossGuardPhase(false);
                 }
             }
+            else if (IsBoss && bossCircleTimer > 0f)
+            {
+                bossCircleTimer -= Time.deltaTime;
+            }
 
             PlayerHealth player = GameManager.Instance != null ? GameManager.Instance.Player : null;
-            if (player == null || player.IsDead) return;
+            if (player == null || player.IsDead)
+            {
+                if (animatorRig != null) animatorRig.SetEngagedGuard(false, false);
+                return;
+            }
 
             float distToPlayer = FlatDistance(transform.position, player.transform.position);
+            if (animatorRig != null)
+            {
+                bool engaged = State != EnemyState.Sleeping && !IsDead;
+                float closeGuardDist = data != null ? Mathf.Max(data.attackRange * 2.3f, 4.6f) : 4.6f;
+                bool inCloseRange = distToPlayer <= closeGuardDist
+                    || State == EnemyState.WindingUp
+                    || State == EnemyState.Recovering
+                    || State == EnemyState.Staggered
+                    || (IsBoss && (bossInGuardPhase || bossCircleTimer > 0f));
+                animatorRig.SetEngagedGuard(engaged, inCloseRange);
+            }
 
             switch (State)
             {
@@ -194,7 +330,7 @@ namespace IronKnuckle
                     if (stateTimer <= 0f)
                     {
                         State = EnemyState.Chasing;
-                        if (visualRoot != null) visualRoot.localScale = Vector3.one;
+                        if (visualRoot != null && animatorRig == null) visualRoot.localScale = Vector3.one;
                     }
                     break;
 
@@ -246,14 +382,33 @@ namespace IronKnuckle
                     rb.MoveRotation(Quaternion.RotateTowards(rb.rotation, targetRot, data.turnSpeed * Time.fixedDeltaTime));
                 }
 
-                // Stop advancing once within attackRange so we never push the player around
-                if (dist > data.attackRange * 0.92f)
+                // Smart Boss Lateral Weave Phase: circles the player between combos (Hook catches lateral movement!)
+                float velBlend = Mathf.Clamp01(14f * Time.fixedDeltaTime);
+                if (IsBoss && !bossInGuardPhase && bossCircleTimer > 0f && dist > 0.25f)
+                {
+                    Vector3 radialDir = toPlayer.normalized;
+                    Vector3 lateralDir = Vector3.Cross(Vector3.up, radialDir) * bossCircleSign;
+                    float targetDist = data.attackRange * 1.05f;
+                    float radialBias = Mathf.Clamp((dist - targetDist) * 0.8f, -0.5f, 0.7f);
+                    Vector3 weaveDir = (lateralDir + radialDir * radialBias).normalized;
+                    weaveDir = SteerAroundObstacles(weaveDir);
+                    Vector3 weaveVel = weaveDir * (data.moveSpeed * 1.15f);
+                    Vector3 curVel = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+                    Vector3 smoothed = Vector3.Lerp(curVel, weaveVel, velBlend);
+                    rb.linearVelocity = new Vector3(smoothed.x, rb.linearVelocity.y, smoothed.z);
+                }
+                // Stop advancing smoothly once within attackRange so we never push or jank into the player
+                else if (dist > data.attackRange * 0.92f)
                 {
                     float speed = data.moveSpeed;
                     if (IsBoss && bossInGuardPhase && data is BossDataSO bData)
                     {
                         speed *= bData.guardMoveSpeedMultiplier;
                     }
+
+                    // Smooth approach deceleration as enemy closes into strike distance
+                    float approachFactor = Mathf.Clamp01((dist - data.attackRange * 0.85f) / 0.85f);
+                    speed *= Mathf.Lerp(0.35f, 1.0f, approachFactor);
 
                     // Tactical Flanking: when approaching from medium range, fan out around the player
                     // so enemy packs surround the player (forcing footwork & HOOK [2] crowd sweeps)!
@@ -266,12 +421,17 @@ namespace IronKnuckle
                         if (toSlot.sqrMagnitude > 0.04f) moveDir = Vector3.Lerp(moveDir, toSlot.normalized, 0.65f).normalized;
                     }
 
-                    Vector3 vel = moveDir * speed;
-                    rb.linearVelocity = new Vector3(vel.x, rb.linearVelocity.y, vel.z);
+                    moveDir = SteerAroundObstacles(moveDir);
+                    Vector3 targetVel = moveDir * speed;
+                    Vector3 curVel = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+                    Vector3 smoothed = Vector3.Lerp(curVel, targetVel, velBlend);
+                    rb.linearVelocity = new Vector3(smoothed.x, rb.linearVelocity.y, smoothed.z);
                 }
                 else
                 {
-                    rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+                    Vector3 curVel = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+                    Vector3 decel = Vector3.Lerp(curVel, Vector3.zero, Mathf.Clamp01(16f * Time.fixedDeltaTime));
+                    rb.linearVelocity = new Vector3(decel.x, rb.linearVelocity.y, decel.z);
                 }
             }
             else
@@ -356,8 +516,14 @@ namespace IronKnuckle
 
             if (IsUnstoppableSlam)
             {
-                FloatingText.Spawn(transform.position + Vector3.up * 2.55f, "DODGE SLAM!", new Color(1f, 0.52f, 0.10f), 1.30f);
+                FloatingText.Spawn(transform.position + Vector3.up * 2.55f, "DODGE SLAM!", new Color(1f, 0.62f, 0.08f), 1.30f);
             }
+            else
+            {
+                // Crisp amber overhead '!' charge spark so wind-up unmistakably reads as an incoming attack!
+                FloatingText.Spawn(transform.position + Vector3.up * 2.45f, "!", new Color(1f, 0.72f, 0.04f), 1.35f);
+            }
+            FxSpawner.Burst(transform.position + Vector3.up * 2.15f, new Color(1f, 0.72f, 0.04f), 6);
 
             SetTelegraphVisible(true, 0.1f);
             SfxPlayer.Play(SfxType.EnemyWindUp);
@@ -373,8 +539,9 @@ namespace IronKnuckle
                 : (pulse ? new Color(1f, 0.16f, 0.16f) : Color.Lerp(baseBodyColor, Color.red, 0.65f));
             if (animatorRig != null)
             {
+                bool useLeftWindUp = !IsArmored && !IsUnstoppableSlam && (attacksCompleted % 2 == 1);
                 animatorRig.FlashTint(windColor);
-                animatorRig.SetWindUpState(true, progress);
+                animatorRig.SetWindUpState(true, progress, useLeftWindUp);
             }
             else if (bodyRenderer != null)
             {
@@ -399,12 +566,21 @@ namespace IronKnuckle
             {
                 animatorRig.SetWindUpState(false, 0f);
                 animatorRig.RestoreBaseColors();
-                animatorRig.TriggerPunch(wasHeavySlam ? BoxingStance.Uppercut : BoxingStance.Hook, false);
+                bool useLeft = !IsArmored && !wasHeavySlam && (attacksCompleted % 2 == 1);
+                BoxingStance attackStance = (IsArmored || wasHeavySlam)
+                    ? BoxingStance.Uppercut
+                    : (useLeft ? BoxingStance.Jab : BoxingStance.Hook);
+                animatorRig.TriggerPunch(attackStance, useLeft);
+            }
+            if (IsArmored)
+            {
+                FxSpawner.Burst(transform.position + transform.forward * 0.9f + Vector3.up * 1.0f, new Color(0.24f, 0.88f, 1f), 8);
+                SfxPlayer.Play(SfxType.GuardBreak);
             }
             else
             {
                 if (bodyRenderer != null) bodyRenderer.material.color = baseBodyColor;
-                if (visualRoot != null) visualRoot.localScale = new Vector3(1.18f, 0.9f, 1.25f);
+                if (visualRoot != null && animatorRig == null) visualRoot.localScale = new Vector3(1.18f, 0.9f, 1.25f);
             }
 
             BossDataSO bossData = data as BossDataSO;
@@ -419,9 +595,11 @@ namespace IronKnuckle
 
             if (isFastDasher)
             {
-                // Fast Knife Thug lunges forward on strike!
-                Vector3 lunge = transform.forward * 1.05f;
-                rb.MovePosition(rb.position + lunge);
+                // Smooth velocity-based lunge instead of instant MovePosition teleport!
+                knockbackVelocity = transform.forward * 7.0f;
+                State = EnemyState.Knockback;
+                stateTimer = 0.14f;
+                canWallSlam = false;
             }
 
             if (wasHeavySlam)
@@ -436,8 +614,9 @@ namespace IronKnuckle
             }
 
             float distToPlayer = FlatDistance(transform.position, player.transform.position);
-            if (distToPlayer <= hitRadius)
+            if (distToPlayer <= hitRadius && HasMeleeLineOfSight(transform.position, player.transform.position))
             {
+                HasHitPlayer = true;
                 player.TakeDamage(dmg);
                 // Heavy Slam knocks the player back slightly if they stood inside the ring!
                 if (wasHeavySlam)
@@ -463,7 +642,7 @@ namespace IronKnuckle
                 if (bossInGuardPhase)
                 {
                     CameraFollow.Shake(0.32f, 0.25f);
-                    attackCooldownTimer = data.attackCooldown;
+                    attackCooldownTimer = data.attackCooldown * SaveManager.GetDifficultyCooldownMult();
                 }
                 else
                 {
@@ -476,17 +655,24 @@ namespace IronKnuckle
                     {
                         bossHitsInCurrentCombo = 0;
                         bossCombosDone++;
-                        attackCooldownTimer = data.attackCooldown;
+                        attackCooldownTimer = data.attackCooldown * SaveManager.GetDifficultyCooldownMult();
                         if (bossCombosDone >= bossData.combosBeforeGuard)
                         {
+                            bossCircleTimer = 0f;
                             EnterBossGuardPhase(bossData);
+                        }
+                        else
+                        {
+                            bossCircleTimer = 1.35f;
+                            bossCircleSign = Random.value < 0.5f ? 1f : -1f;
+                            FloatingText.Spawn(transform.position + Vector3.up * 2.4f, "WEAVE! USE HOOK!", new Color(1f, 0.72f, 0.22f), 1.0f);
                         }
                     }
                 }
             }
             else
             {
-                attackCooldownTimer = data.attackCooldown;
+                attackCooldownTimer = data.attackCooldown * SaveManager.GetDifficultyCooldownMult();
             }
 
             State = EnemyState.Recovering;
@@ -500,7 +686,7 @@ namespace IronKnuckle
             bossGuardPhaseTimer = bossData.guardPhaseDuration;
             IsArmored = true;
             UpdateArmorVisual();
-            FloatingText.Spawn(transform.position + Vector3.up * 2.7f, "GUARD UP! USE UPPERCUT [3]!", new Color(0.3f, 0.85f, 1f), 1.3f);
+            FloatingText.Spawn(transform.position + Vector3.up * 2.5f, "GUARD UP! USE UPPERCUT!", new Color(0.3f, 0.85f, 1f), 1.05f);
         }
 
         private void ExitBossGuardPhase(bool brokenByUppercut)
@@ -536,10 +722,15 @@ namespace IronKnuckle
                 float evadeChance = hit.stance == BoxingStance.Uppercut ? 0.85f : (hit.stance == BoxingStance.Hook ? 0.45f : 0f);
                 if (evadeChance > 0f && Random.value < evadeChance)
                 {
-                    Vector3 sideStep = Vector3.Cross(Vector3.up, hit.direction).normalized * (Random.value < 0.5f ? 0.95f : -0.95f);
-                    rb.MovePosition(rb.position + sideStep);
-                    FxSpawner.Burst(transform.position + Vector3.up * 1.0f, new Color(1f, 0.25f, 0.72f), 10);
-                    FloatingText.Spawn(transform.position + Vector3.up * 2.4f, "EVADED! USE JAB [1]!", new Color(0.32f, 0.94f, 1f), 1.15f);
+                    // Smooth velocity-based sidestep instead of instant MovePosition teleport!
+                    Vector3 sideDir = Vector3.Cross(Vector3.up, hit.direction).normalized * (Random.value < 0.5f ? 1f : -1f);
+                    if (IsObstacleBlocked(rb.position, sideDir, 1.0f)) sideDir = -sideDir;
+                    knockbackVelocity = sideDir * 6.0f;
+                    State = EnemyState.Knockback;
+                    stateTimer = 0.16f;
+                    canWallSlam = false;
+                    FxSpawner.Burst(transform.position + Vector3.up * 1.0f, new Color(1f, 0.25f, 0.72f), 8);
+                    FloatingText.Spawn(transform.position + Vector3.up * 2.2f, "EVADED!", new Color(0.32f, 0.94f, 1f), 1.0f);
                     SfxPlayer.Play(SfxType.Blocked);
                     return HitResult.Blocked;
                 }
@@ -565,9 +756,12 @@ namespace IronKnuckle
                         stateTimer = data.guardBreakStaggerTime;
                     }
 
-                    FloatingText.Spawn(transform.position + Vector3.up * 2.4f, "GUARD BROKEN!", new Color(1f, 0.85f, 0.2f), 1.35f);
-                    FxSpawner.Burst(transform.position + Vector3.up * 1.2f, new Color(0.3f, 0.9f, 1f), 28);
-                    FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.18f, 3.2f, new Color(0.3f, 0.92f, 1f));
+                    FloatingText.Spawn(transform.position + Vector3.up * 2.4f, "SHIELD BROKEN!", new Color(1f, 0.85f, 0.2f), 1.15f);
+                    FxSpawner.Burst(transform.position + Vector3.up * 1.2f, new Color(0.24f, 0.92f, 1f), 10);
+                    FxSpawner.Burst(transform.position + Vector3.up * 1.1f, new Color(0.75f, 0.82f, 0.90f), 8);
+                    FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.18f, 1.8f, new Color(0.3f, 0.92f, 1f));
+                    if (GameManager.Instance != null) GameManager.Instance.HitStop(0.05f);
+                    CameraFollow.Shake(0.22f, 0.14f);
                     SfxPlayer.Play(SfxType.GuardBreak);
                 }
                 else
@@ -576,7 +770,7 @@ namespace IronKnuckle
                     finalDamage = Mathf.Max(1f, finalDamage * Mathf.Min(data.armoredDamageMultiplier, 0.05f));
                     result |= HitResult.Blocked;
                     FxSpawner.Burst(transform.position + Vector3.up * 1.15f - hit.direction * 0.4f, new Color(0.32f, 0.90f, 1f), 10);
-                    FloatingText.Spawn(transform.position + Vector3.up * 2.35f, "SHIELD! USE UPPERCUT [3]", new Color(0.42f, 0.92f, 1f), 1.05f);
+                    FloatingText.Spawn(transform.position + Vector3.up * 2.25f, "SHIELD! USE UPPERCUT!", new Color(0.42f, 0.92f, 1f), 1.0f);
                     SfxPlayer.Play(SfxType.Blocked);
                 }
             }
@@ -621,6 +815,10 @@ namespace IronKnuckle
                 {
                     finalDamage *= 1.45f; // JAB excels at catching agile Knife Thugs!
                 }
+                else if (hit.stance == BoxingStance.Hook && IsBoss && bossCircleTimer > 0f)
+                {
+                    finalDamage *= 1.35f; // HOOK catches Boss lateral weave!
+                }
                 else if (hit.stance == BoxingStance.Hook && !isFastDasher && !IsBoss && (data == null || !data.startsArmored))
                 {
                     finalDamage *= 1.25f; // HOOK cleaves through Street Thug packs!
@@ -635,6 +833,7 @@ namespace IronKnuckle
             // 3) Apply Damage + Stylized Directional Blood Spray & Floor Splatter!
             if ((result & HitResult.Blocked) == 0)
             {
+                lastHitWasHeavyOrCrit = hit.breaksArmor || hit.stance == BoxingStance.Hook || hit.stance == BoxingStance.Uppercut;
                 int dropCount = hit.stance == BoxingStance.Uppercut ? 16 : (hit.stance == BoxingStance.Hook ? 12 : 9);
                 FxSpawner.BloodSpray(transform.position + Vector3.up * 1.15f, hit.direction, dropCount);
                 if (hit.stance != BoxingStance.Jab || Random.value < 0.55f)
@@ -754,13 +953,22 @@ namespace IronKnuckle
                 animatorRig.SpawnKnockoutTumble(lastHitDirection);
             }
 
-            // Dramatic Stylized KO Blood Spray + Persistent Multi-Lobe Floor Puddles!
-            FxSpawner.BloodSpray(transform.position + Vector3.up * 1.1f, lastHitDirection, IsBoss ? 34 : 22);
-            FxSpawner.BloodSplat(transform.position + lastHitDirection * 0.55f, IsBoss ? 1.85f : 1.22f);
-            FxSpawner.BloodSplat(transform.position + lastHitDirection * 1.15f + Random.insideUnitSphere * 0.35f, IsBoss ? 1.15f : 0.72f);
-            FxSpawner.Burst(transform.position + Vector3.up * 1.0f, baseBodyColor, 18);
-            if (IsBoss) FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.2f, 6.2f, new Color(1f, 0.22f, 0.18f));
+            // Compact Stylized KO Blood Spray + Single Small Floor Splat
+            FxSpawner.BloodSpray(transform.position + Vector3.up * 1.1f, lastHitDirection, IsBoss ? 12 : 6);
+            FxSpawner.BloodSplat(transform.position + lastHitDirection * 0.45f, IsBoss ? 0.90f : 0.65f);
+            FxSpawner.Burst(transform.position + Vector3.up * 1.0f, baseBodyColor, 8);
+            if (IsBoss) FxSpawner.ShockwaveRing(transform.position + Vector3.up * 0.2f, 3.0f, new Color(1f, 0.22f, 0.18f));
             SfxPlayer.Play(SfxType.EnemyKO);
+
+            // Very Rare Flawless-KO Easy Impact Frame (only if this enemy never hit the player!)
+            if (!HasHitPlayer)
+            {
+                bool isRareHeavy = (data != null && data.startsArmored) || lastHitWasHeavyOrCrit;
+                if (IsBoss || (isRareHeavy && Random.value < 0.12f))
+                {
+                    ImpactFrameController.TryTriggerFlawlessKO(transform.position);
+                }
+            }
 
             // Chance for tough enemies (Bouncers & Knife Thugs) to drop a bonus 3D World Powerup!
             if (!IsBoss)
@@ -804,6 +1012,7 @@ namespace IronKnuckle
         private void UpdateArmorVisual()
         {
             if (armorShieldVisual != null) armorShieldVisual.SetActive(IsArmored);
+            if (shieldBarRoot != null) shieldBarRoot.SetActive(IsArmored);
         }
 
         private void SetTelegraphVisible(bool visible, float fillProgress)
@@ -820,14 +1029,19 @@ namespace IronKnuckle
                 else
                     radius = data != null ? data.hitRadius : 2.2f;
 
-                float scale = Mathf.Lerp(0.45f, radius * 2f, Mathf.Clamp01(fillProgress));
-                telegraphRing.localScale = new Vector3(scale, 0.03f, scale);
+                float scale = Mathf.Min(3.4f, Mathf.Lerp(0.85f, radius * 1.15f, Mathf.Clamp01(fillProgress)));
+                telegraphRing.localScale = new Vector3(scale, 1f, scale);
                 if (telegraphRingRenderer != null)
                 {
+                    if (telegraphPropBlock == null) telegraphPropBlock = new MaterialPropertyBlock();
+                    // Crisp bright amber/yellow-orange hollow warning ring (#FFB300) — NEVER blood-red!
+                    float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 22f);
                     Color ringCol = IsUnstoppableSlam
-                        ? new Color(1f, 0.45f, 0.08f, Mathf.Lerp(0.48f, 0.90f, fillProgress))
-                        : new Color(1f, 0.15f, 0.15f, Mathf.Lerp(0.35f, 0.80f, fillProgress));
-                    telegraphRingRenderer.material.color = ringCol;
+                        ? new Color(1f, 0.52f, 0.04f, Mathf.Lerp(0.75f, 1f, fillProgress)) * pulse
+                        : new Color(1f, 0.70f, 0.0f, Mathf.Lerp(0.72f, 0.98f, fillProgress)) * pulse;
+                    telegraphPropBlock.SetColor(BaseColorPropId, ringCol);
+                    telegraphPropBlock.SetColor(ColorPropId, ringCol);
+                    telegraphRingRenderer.SetPropertyBlock(telegraphPropBlock);
                 }
             }
         }
@@ -840,6 +1054,78 @@ namespace IronKnuckle
                 hpBarFill.localScale = new Vector3(pct, 1f, 1f);
                 hpBarFill.localPosition = new Vector3((pct - 1f) * 0.5f, 0f, 0f);
             }
+        }
+
+        private Vector3 SteerAroundObstacles(Vector3 desiredDir)
+        {
+            if (desiredDir.sqrMagnitude < 0.001f) return desiredDir;
+            float dt = Time.fixedDeltaTime;
+
+            // Stuck recovery: if chasing and moved < 0.15m over 0.45s, commit to a tangential detour
+            stuckCheckTimer += dt;
+            if (stuckCheckTimer >= 0.45f)
+            {
+                float moved = FlatDistance(rb.position, stuckCheckPos);
+                stuckCheckPos = rb.position;
+                stuckCheckTimer = 0f;
+                if (moved < 0.15f)
+                {
+                    avoidSideSign = IsObstacleBlocked(rb.position, Quaternion.Euler(0f, 65f, 0f) * desiredDir, 1.8f) ? -1f : 1f;
+                    avoidSideTimer = 0.65f;
+                }
+            }
+
+            if (avoidSideTimer > 0f)
+            {
+                avoidSideTimer -= dt;
+                return (Quaternion.Euler(0f, avoidSideSign * 68f, 0f) * desiredDir).normalized;
+            }
+
+            // Multi-feeler SphereCast: forward + +-35 deg + +-70 deg
+            if (!IsObstacleBlocked(rb.position, desiredDir, 1.65f))
+            {
+                return desiredDir;
+            }
+
+            for (int i = 0; i < FeelerAngles.Length; i++)
+            {
+                Vector3 candidate = (Quaternion.Euler(0f, FeelerAngles[i], 0f) * desiredDir).normalized;
+                if (!IsObstacleBlocked(rb.position, candidate, 1.65f))
+                {
+                    avoidSideSign = Mathf.Sign(FeelerAngles[i]);
+                    avoidSideTimer = 0.45f;
+                    return candidate;
+                }
+            }
+
+            return (Quaternion.Euler(0f, avoidSideSign * 85f, 0f) * desiredDir).normalized;
+        }
+
+        private bool IsObstacleBlocked(Vector3 pos, Vector3 dir, float distance)
+        {
+            Vector3 origin = pos + Vector3.up * 0.75f;
+            if (Physics.SphereCast(origin, BodyRadius * 0.75f, dir, out RaycastHit hit, distance, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider != null && hit.collider.GetComponentInParent<PlayerHealth>() == null && hit.collider.GetComponentInParent<EnemyController>() == null)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool HasMeleeLineOfSight(Vector3 fromPos, Vector3 toPos)
+        {
+            Vector3 a = fromPos + Vector3.up * 0.9f;
+            Vector3 b = toPos + Vector3.up * 0.9f;
+            if (Physics.Linecast(a, b, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider != null && hit.collider.GetComponentInParent<PlayerHealth>() == null && hit.collider.GetComponentInParent<EnemyController>() == null)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static float FlatDistance(Vector3 a, Vector3 b)

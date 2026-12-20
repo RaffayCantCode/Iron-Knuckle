@@ -28,9 +28,11 @@ namespace IronKnuckle
         [SerializeField] private Button watchAdButton;
         [SerializeField] private UILabel watchAdButtonText;
         [SerializeField] private Button checkpointButton;
+        [SerializeField] private UILabel checkpointButtonText;
         [SerializeField] private Button nextLevelButton;
         [SerializeField] private Button shopButton;
         [SerializeField] private Button retryButton;
+        [SerializeField] private UILabel retryButtonText;
         [SerializeField] private Button menuButton;
 
         private RunResult lastResult;
@@ -65,7 +67,7 @@ namespace IronKnuckle
                 nextLevelButton.onClick.RemoveAllListeners();
                 nextLevelButton.onClick.AddListener(() =>
                 {
-                    SfxPlayer.Play(SfxType.ButtonClick);
+                    SfxPlayer.Play(SfxType.FightStart);
                     if (GameManager.Instance != null) GameManager.Instance.NextLevel();
                 });
             }
@@ -74,9 +76,10 @@ namespace IronKnuckle
                 shopButton.onClick.RemoveAllListeners();
                 shopButton.onClick.AddListener(() =>
                 {
-                    if (GameManager.Instance != null && GameManager.Instance.MenuFlow != null)
+                    SfxPlayer.Play(SfxType.ButtonClick);
+                    if (GameManager.Instance != null)
                     {
-                        GameManager.Instance.MenuFlow.ShowShop(true);
+                        GameManager.Instance.OpenUpgradesFromEnd();
                     }
                 });
             }
@@ -117,12 +120,13 @@ namespace IronKnuckle
 
             if (headerBanner != null)
             {
-                headerBanner.color = result.won ? new Color(0.16f, 0.84f, 0.36f) : new Color(0.88f, 0.20f, 0.24f);
+                headerBanner.sprite = ProceduralUISprites.RibbonBlue;
+                headerBanner.color = result.won ? new Color(1f, 0.78f, 0.22f, 1f) : new Color(0.95f, 0.45f, 0.48f);
             }
 
             if (titleText != null)
             {
-                titleText.text = result.won ? $"CHAPTER {result.levelNumber} CLEARED!" : "KNOCKED OUT!";
+                titleText.text = result.won ? $"CHAPTER {result.levelNumber} CLEARED!" : "KNOCKED DOWN!";
             }
 
             if (subtitleText != null)
@@ -192,7 +196,26 @@ namespace IronKnuckle
 
             if (checkpointButton != null)
             {
-                checkpointButton.gameObject.SetActive(!result.won && result.hasCheckpoint);
+                bool showCp = !result.won && result.hasCheckpoint;
+                bool canCp = showCp && result.checkpointRespawnsRemaining > 0;
+                checkpointButton.gameObject.SetActive(showCp);
+                checkpointButton.interactable = canCp;
+                Image cpImg = checkpointButton.GetComponent<Image>();
+                if (cpImg != null)
+                {
+                    cpImg.color = canCp ? Color.white : new Color(0.36f, 0.40f, 0.48f, 0.85f);
+                }
+                if (checkpointButtonText != null)
+                {
+                    checkpointButtonText.text = canCp
+                        ? $"CHECKPOINT ({result.checkpointRespawnsRemaining} LEFT)"
+                        : "NO CHECKPOINTS LEFT";
+                }
+            }
+
+            if (retryButtonText != null)
+            {
+                retryButtonText.text = result.won ? "REPLAY" : "RESTART LEVEL";
             }
 
             if (nextLevelButton != null)
@@ -205,12 +228,14 @@ namespace IronKnuckle
         {
             if (statsText == null) return;
             string bonusLine = result.clearBonus > 0 ? $"CLEAR BOUNTY: +${result.clearBonus}\n" : "";
+            string streakLine = result.streakMultiplier > 1.01f ? $"STREAK BOUNTY: x{result.streakMultiplier:0.00}!\n" : "";
+            string vipLine = result.won && SaveManager.Data.vipAdsRemoved ? "VIP 2x VICTORY CASH APPLIED!\n" : "";
             string adLine = adClaimed ? $"2x AD BONUS: +${bonusCash}\n" : "";
             statsText.text =
-                $"TIME: {result.time:0.0}s   |   KILLS: {result.kills}\n" +
-                $"RUN LOOT: +${result.runCash}\n" +
-                bonusLine + adLine +
-                $"BANK TOTAL: ${SaveManager.Data.totalCash}   |   SCORE: {result.score}";
+                $"TIME: {result.time:0.0}s   |   KOs: {result.kills}   |   MAX COMBO: {result.maxCombo}x\n" +
+                $"LOOT CASH: +${result.runCash}   |   INTERRUPTS: {result.interrupts}\n" +
+                bonusLine + streakLine + vipLine + adLine +
+                $"TOTAL BANKED: +${result.totalEarned + bonusCash}";
         }
 
         private void OnWatchAdClicked()

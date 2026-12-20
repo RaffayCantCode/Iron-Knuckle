@@ -63,32 +63,32 @@ namespace IronKnuckle
             {
                 case PowerupType.RageFury:
                     if (combat != null) combat.ActivateRageFury(8.0f);
-                    FxSpawner.Burst(transform.position + Vector3.up * 0.9f, new Color(1f, 0.24f, 0.16f), 32);
-                    FloatingText.Spawn(transform.position + Vector3.up * 1.6f, "RAGE FURY 2x!", new Color(1f, 0.30f, 0.18f), 1.45f);
+                    FxSpawner.Burst(transform.position + Vector3.up * 0.9f, new Color(1f, 0.24f, 0.16f), 10);
+                    FloatingText.Spawn(transform.position + Vector3.up * 1.6f, "RAGE FURY 2x!", new Color(1f, 0.30f, 0.18f), 1.15f);
                     if (GameManager.Instance != null && GameManager.Instance.Hud != null)
-                        GameManager.Instance.Hud.ShowBanner("RAGE FURY!\n2x DAMAGE & FAST PUNCHES (8s)!", new Color(1f, 0.34f, 0.20f), 2.2f);
+                        GameManager.Instance.Hud.ShowBanner("RAGE FURY! 2x DMG", new Color(1f, 0.34f, 0.20f), 1.1f);
                     break;
 
                 case PowerupType.SpeedOverdrive:
                     if (move != null) move.ActivateSpeedBoost(8.0f, 1.45f);
-                    FxSpawner.Burst(transform.position + Vector3.up * 0.9f, new Color(0.20f, 0.88f, 1f), 30);
-                    FloatingText.Spawn(transform.position + Vector3.up * 1.6f, "SPEED OVERDRIVE!", new Color(0.24f, 0.92f, 1f), 1.38f);
+                    FxSpawner.Burst(transform.position + Vector3.up * 0.9f, new Color(0.20f, 0.88f, 1f), 10);
+                    FloatingText.Spawn(transform.position + Vector3.up * 1.6f, "SPEED OVERDRIVE!", new Color(0.24f, 0.92f, 1f), 1.15f);
                     if (GameManager.Instance != null && GameManager.Instance.Hud != null)
-                        GameManager.Instance.Hud.ShowBanner("SPEED OVERDRIVE!\nTURBO FOOTWORK (8s)!", new Color(0.24f, 0.92f, 1f), 2.0f);
+                        GameManager.Instance.Hud.ShowBanner("SPEED OVERDRIVE!", new Color(0.24f, 0.92f, 1f), 1.1f);
                     break;
 
                 case PowerupType.ShockwaveNova:
-                    if (combat != null) combat.TriggerShockwaveNova(7.5f, 55f * combat.DamageMultiplier);
-                    FloatingText.Spawn(transform.position + Vector3.up * 1.6f, "SHOCKWAVE BLAST!", new Color(1f, 0.86f, 0.18f), 1.50f);
+                    if (combat != null) combat.TriggerShockwaveNova(5.5f, 55f * combat.DamageMultiplier);
+                    FloatingText.Spawn(transform.position + Vector3.up * 1.6f, "SHOCKWAVE BLAST!", new Color(1f, 0.86f, 0.18f), 1.15f);
                     if (GameManager.Instance != null && GameManager.Instance.Hud != null)
-                        GameManager.Instance.Hud.ShowBanner("SHOCKWAVE BLAST!\nENEMIES STUNNED!", new Color(1f, 0.86f, 0.18f), 2.0f);
+                        GameManager.Instance.Hud.ShowBanner("SHOCKWAVE BLAST!", new Color(1f, 0.86f, 0.18f), 1.1f);
                     break;
 
                 case PowerupType.MedkitShield:
                     player.Heal(player.MaxHealth * 0.45f);
                     player.GrantShield();
-                    FxSpawner.Burst(transform.position + Vector3.up * 0.9f, new Color(0.22f, 0.96f, 0.48f), 28);
-                    FloatingText.Spawn(transform.position + Vector3.up * 1.6f, "+HEAL & SHIELD!", new Color(0.24f, 1f, 0.52f), 1.35f);
+                    FxSpawner.Burst(transform.position + Vector3.up * 0.9f, new Color(0.22f, 0.96f, 0.48f), 10);
+                    FloatingText.Spawn(transform.position + Vector3.up * 1.6f, "+HEAL & SHIELD!", new Color(0.24f, 1f, 0.52f), 1.15f);
                     break;
             }
 
